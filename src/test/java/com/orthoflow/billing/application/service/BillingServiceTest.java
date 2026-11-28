@@ -417,4 +417,40 @@ class BillingServiceTest {
         assertThat(parts.get(1).dueDate()).isEqualTo(first.withMonth(4).withDayOfMonth(30));
         assertThat(parts.get(2).dueDate()).isEqualTo(first.withMonth(5).withDayOfMonth(30));
     }
+
+    @Test
+    void deadlinesSetByHandAreKept() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("900"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(3);
+        terms.setFrequency(PaymentPlan.Frequency.MONTHLY);
+        LocalDate d1 = LocalDate.now().plusDays(5), d2 = LocalDate.now().plusDays(50), d3 = LocalDate.now().plusDays(51);
+        terms.setFirstDueDate(LocalDate.now().plusDays(30));
+        terms.setDueDates(List.of(d1, d2, d3));
+        request.setPayment(terms);
+
+        var response = billingService.createInvoice(request, UUID.randomUUID());
+
+        assertThat(response.getPaymentPlan().instalments()).extracting(p -> p.dueDate()).containsExactly(d1, d2, d3);
+        assertThat(response.getDueDate()).isEqualTo(d3);
+    }
+
+    @Test
+    void handSetDeadlinesMustMatchThePartsAndRunForward() {
+        stubInvoiceCreation();
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("900"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(2);
+        terms.setDueDates(List.of(LocalDate.now().plusDays(20), LocalDate.now().plusDays(10)));
+        request.setPayment(terms);
+        assertThatThrownBy(() -> billingService.createInvoice(request, UUID.randomUUID()))
+                .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
+        terms.setDueDates(List.of(LocalDate.now().plusDays(20)));
+        assertThatThrownBy(() -> billingService.createInvoice(request, UUID.randomUUID()))
+                .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
+    }
 }

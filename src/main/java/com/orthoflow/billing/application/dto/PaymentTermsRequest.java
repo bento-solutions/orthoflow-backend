@@ -31,4 +31,10 @@ public class PaymentTermsRequest {
 
     /** Defaults to one period after today. */
     private LocalDate firstDueDate;
+
+    /**
+     * Each part's deadline, in order, when they were set by hand. One per part; when present they
+     * replace the dates the frequency would give.
+     */
+    private java.util.List<LocalDate> dueDates;
 }

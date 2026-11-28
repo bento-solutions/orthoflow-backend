@@ -162,6 +162,21 @@ public class BillingService {
         if (first.isBefore(invoice.getIssueDate())) {
             throw new ValidationException("The first deadline cannot be before the invoice date");
         }
+        List<LocalDate> chosen = payment.getDueDates();
+        if (chosen != null && !chosen.isEmpty()) {
+            if (chosen.size() != count || chosen.stream().anyMatch(java.util.Objects::isNull)) {
+                throw new ValidationException("Give one deadline for each of the " + count + " parts");
+            }
+            for (int k = 0; k < chosen.size(); k++) {
+                if (chosen.get(k).isBefore(invoice.getIssueDate())) {
+                    throw new ValidationException("A deadline cannot be before the invoice date");
+                }
+                if (k > 0 && chosen.get(k).isBefore(chosen.get(k - 1))) {
+                    throw new ValidationException("Each deadline must be on or after the one before it");
+                }
+            }
+            first = chosen.get(0);
+        }
         // The plan's start is one period before part 1, as the plan screens read it.
         LocalDate start = after(first, frequency, -1);
         PaymentPlan plan = PaymentPlan.builder().practiceId(invoice.getPracticeId()).patientId(invoice.getPatientId())
@@ -172,7 +187,8 @@ public class BillingService {
             // Dated from the first deadline itself, so a first deadline on the 30th keeps the 30th
             // (counting from a start one month earlier would slip to the 28th after February).
             plan.getInstalments().add(PaymentPlanInstalment.builder().plan(plan).seq(slot.seq())
-                    .dueDate(after(first, frequency, slot.seq() - 1)).amount(slot.amount()).build());
+                    .dueDate(chosen != null && !chosen.isEmpty() ? chosen.get(slot.seq() - 1) : after(first, frequency, slot.seq() - 1))
+                    .amount(slot.amount()).build());
         }
         PaymentPlan saved = paymentPlans.save(plan);
         invoice.setDueDate(saved.getInstalments().get(saved.getInstalments().size() - 1).getDueDate());
