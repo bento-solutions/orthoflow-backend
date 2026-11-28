@@ -3,6 +3,8 @@ package com.orthoflow.billing.application.service;
 import com.orthoflow.billing.domain.model.Invoice;
 import com.orthoflow.billing.domain.model.InvoiceLine;
 import com.orthoflow.billing.domain.model.Payment;
+import com.orthoflow.billing.domain.model.PaymentPlan;
+import com.orthoflow.billing.domain.model.PaymentPlanInstalment;
 import com.orthoflow.billing.domain.repository.InvoiceRepository;
 import com.orthoflow.common.exception.NotFoundException;
 import com.orthoflow.export.application.dto.Letterhead;
@@ -39,6 +41,7 @@ public class InvoicePdfService {
     private final PatientLookup patients;
     private final LetterheadProvider letterheads;
     private final PdfService pdf;
+    private final com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository plans;
 
     public record Rendered(String number, byte[] bytes) {
     }
@@ -72,6 +75,11 @@ public class InvoicePdfService {
         view.put("paid", money(paid));
         view.put("balance", money(total.subtract(paid).max(BigDecimal.ZERO)));
         view.put("lines", lines);
+        PaymentPlan plan = plans.findByInvoiceIdOrderByCreatedAtDesc(invoice.getId()).stream()
+                .filter(p -> p.getStatus() != PaymentPlan.Status.CANCELLED).findFirst().orElse(null);
+        view.put("terms", terms(lang, invoice, plan));
+        view.put("schedule", plan == null ? null : schedule(lang, plan, paid));
+        view.put("notes", invoice.getNotes() == null || invoice.getNotes().isBlank() ? null : invoice.getNotes().strip());
         view.put("words", "fr".equals(lang) ? AmountInWords.french(total, "dirham", "centime") : null);
 
         Map<String, Object> model = new LinkedHashMap<>();
@@ -79,6 +87,38 @@ public class InvoicePdfService {
         model.put("labels", labels(lang));
         model.put("invoice", view);
         return new Rendered(invoice.getInvoiceNumber(), pdf.render("invoice", model, lang));
+    }
+
+    /** "Paid on receipt", "One payment", "In 5 monthly instalments", or the deadline, as the header shows it. */
+    private static String terms(String lang, Invoice invoice, PaymentPlan plan) {
+        if (plan == null) return invoice.getDueDate() == null ? label(lang, "onReceipt") : label(lang, "single");
+        if (plan.getInstalments().size() == 1) return label(lang, "single");
+        return label(lang, "inParts").replace("{n}", String.valueOf(plan.getInstalments().size()))
+                + " (" + label(lang, "freq." + plan.getFrequency().name()) + ")";
+    }
+
+    /** Each part, marked paid once the invoice's payments, counted in order, cover it. */
+    private static List<Map<String, Object>> schedule(String lang, PaymentPlan plan, BigDecimal invoicePaid) {
+        int n = plan.getInstalments().size();
+        BigDecimal left = invoicePaid;
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int k = 0;
+        for (PaymentPlanInstalment part : plan.getInstalments()) {
+            k++;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("part", part.getSeq() == 0 ? label(lang, "deposit") : k + " / " + n);
+            m.put("due", day(part.getDueDate()));
+            m.put("amount", money(part.getAmount()));
+            String state = part.getStatus().name();
+            if (part.getStatus() != PaymentPlanInstalment.Status.CANCELLED) {
+                BigDecimal covered = left.min(part.getAmount()).max(part.getPaidAmount());
+                left = left.subtract(covered).max(BigDecimal.ZERO);
+                state = covered.compareTo(part.getAmount()) >= 0 ? "PAID" : "PENDING";
+            }
+            m.put("status", label(lang, "part." + state));
+            rows.add(m);
+        }
+        return rows;
     }
 
     private static Map<String, Object> line(InvoiceLine line) {
@@ -116,6 +156,24 @@ public class InvoicePdfService {
             Map.entry("payBy", new String[] {"À régler avant le", "Payable by", "يؤدى قبل"}),
             Map.entry("questions", new String[] {"Une question ? Appelez le", "Questions? Call", "للاستفسار:"}),
             Map.entry("signature", new String[] {"Cachet et signature", "Stamp and signature", "الختم والتوقيع"}),
+            Map.entry("terms", new String[] {"Règlement", "Payment", "طريقة الأداء"}),
+            Map.entry("onReceipt", new String[] {"Payable à réception", "Payable on receipt", "يؤدى عند الاستلام"}),
+            Map.entry("single", new String[] {"En une fois", "One payment", "دفعة واحدة"}),
+            Map.entry("inParts", new String[] {"En {n} fois", "In {n} instalments", "على {n} دفعات"}),
+            Map.entry("schedule", new String[] {"Échéancier de paiement", "Payment schedule", "جدول الأداء"}),
+            Map.entry("part", new String[] {"Échéance", "Instalment", "الدفعة"}),
+            Map.entry("dueOn", new String[] {"Date limite", "Due by", "آخر أجل"}),
+            Map.entry("amount", new String[] {"Montant", "Amount", "المبلغ"}),
+            Map.entry("deposit", new String[] {"Acompte", "Deposit", "تسبيق"}),
+            Map.entry("perSchedule", new String[] {"Selon l'échéancier ci-dessus", "As per the schedule above", "حسب الجدول أعلاه"}),
+            Map.entry("notes", new String[] {"Notes", "Notes", "ملاحظات"}),
+            Map.entry("freq.WEEKLY", new String[] {"hebdomadaire", "weekly", "أسبوعي"}),
+            Map.entry("freq.BIWEEKLY", new String[] {"toutes les deux semaines", "every two weeks", "كل أسبوعين"}),
+            Map.entry("freq.MONTHLY", new String[] {"mensuel", "monthly", "شهري"}),
+            Map.entry("freq.QUARTERLY", new String[] {"trimestriel", "quarterly", "فصلي"}),
+            Map.entry("part.PENDING", new String[] {"À venir", "Due", "مستحقة"}),
+            Map.entry("part.PAID", new String[] {"Réglée", "Paid", "مدفوعة"}),
+            Map.entry("part.CANCELLED", new String[] {"Annulée", "Cancelled", "ملغاة"}),
             Map.entry("status.DRAFT", new String[] {"Brouillon", "Draft", "مسودة"}),
             Map.entry("status.SENT", new String[] {"Émise", "Issued", "صادرة"}),
             Map.entry("status.PARTIALLY_PAID", new String[] {"Partiellement réglée", "Partly paid", "مدفوعة جزئياً"}),
@@ -129,7 +187,7 @@ public class InvoicePdfService {
 
     private static Map<String, String> labels(String lang) {
         Map<String, String> out = new LinkedHashMap<>();
-        LABELS.keySet().stream().filter(k -> !k.startsWith("status.")).forEach(k -> out.put(k, label(lang, k)));
+        LABELS.keySet().stream().filter(k -> !k.startsWith("status.") && !k.startsWith("freq.") && !k.startsWith("part.")).forEach(k -> out.put(k, label(lang, k)));
         return out;
     }
 

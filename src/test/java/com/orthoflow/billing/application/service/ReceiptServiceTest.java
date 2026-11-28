@@ -75,7 +75,8 @@ class ReceiptServiceTest {
         BillingService billing = new BillingService(invoices, mock(com.orthoflow.billing.domain.repository.PaymentRepository.class),
                 mock(InvoiceNumberGenerator.class), mock(InvoiceAuditLogJpaRepository.class),
                 new com.fasterxml.jackson.databind.ObjectMapper(), receipts, mock(PractitionerService.class),
-                mock(com.orthoflow.patient.application.port.PatientLookup.class), id -> { }, com.orthoflow.testsupport.Tenants.fixed(UUID.randomUUID()));
+                mock(com.orthoflow.patient.application.port.PatientLookup.class), id -> { }, com.orthoflow.testsupport.Tenants.fixed(UUID.randomUUID()),
+                mock(com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository.class));
         service = new ReceiptService(receipts, payments, cheques, invoices, billing, patients,
                 mock(PractitionerService.class), id -> ZoneId.of("Africa/Casablanca"), mock(LiveEventPublisher.class));
     }

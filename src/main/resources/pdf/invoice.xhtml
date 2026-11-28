@@ -13,6 +13,15 @@
     table.kv td { padding: 1.2px 0; vertical-align: top; }
     table.kv td.k { padding-right: 4mm; }
     [dir=rtl] table.kv td.k { padding-right: 0; padding-left: 4mm; }
+    .sched-h { margin-top: 6mm; font-size: 9pt; font-weight: bold; color: #1d6577; }
+    table.sched { width: 100%; border-collapse: collapse; margin-top: 1.5mm; page-break-inside: avoid; }
+    table.sched th { text-align: left; font-size: 8pt; color: #3e4c59; border-bottom: 0.6pt solid #b9c6cf; padding: 3px 8px; }
+    [dir=rtl] table.sched th { text-align: right; }
+    table.sched th.right { text-align: right; }
+    [dir=rtl] table.sched th.right { text-align: left; }
+    table.sched td { padding: 3px 8px; border-bottom: 0.4pt solid #e3e9ee; }
+    .notes { margin-top: 5mm; padding: 6px 9px; border: 0.6pt solid #d5dee5; page-break-inside: avoid; white-space: pre-wrap; }
+    .notes-h { font-size: 8pt; font-weight: bold; color: #1d6577; margin-bottom: 1mm; }
   </style>
 </head>
 <body>
@@ -31,7 +40,8 @@
     <td><div class="box">
       <table class="kv">
         <tr><td class="k label" th:text="${labels.issued}">Date</td><td th:text="${invoice.issued}"></td></tr>
-        <tr th:if="${invoice.due != null}"><td class="k label" th:text="${labels.due}">Échéance</td><td th:text="${invoice.due}"></td></tr>
+        <tr th:if="${invoice.due != null and invoice.schedule == null}"><td class="k label" th:text="${labels.due}">Échéance</td><td th:text="${invoice.due}"></td></tr>
+        <tr><td class="k label" th:text="${labels.terms}">Règlement</td><td th:text="${invoice.terms}"></td></tr>
         <tr><td class="k label" th:text="${labels.status}">Statut</td><td th:text="${invoice.status}"></td></tr>
       </table>
     </div></td>
@@ -72,11 +82,35 @@
 
   <div class="words" th:if="${invoice.words != null}"><span th:text="${labels.words}">Arrêtée la présente facture à la somme de</span> <b th:text="${invoice.words}">mille dirhams</b>.</div>
 
+  <th:block th:if="${invoice.schedule != null}">
+    <div class="sched-h" th:text="${labels.schedule}">Échéancier</div>
+    <table class="sched">
+      <thead><tr>
+        <th th:text="${labels.part}">Échéance</th>
+        <th th:text="${labels.dueOn}">Date limite</th>
+        <th class="right" th:text="${labels.amount}">Montant</th>
+        <th th:text="${labels.status}">Statut</th>
+      </tr></thead>
+      <tbody>
+        <tr th:each="part : ${invoice.schedule}">
+          <td th:text="${part.part}">1 / 5</td>
+          <td th:text="${part.due}">01/01/2027</td>
+          <td class="right" th:text="${part.amount + ' ' + invoice.currency}">200,00</td>
+          <td th:text="${part.status}">À venir</td>
+        </tr>
+      </tbody>
+    </table>
+  </th:block>
+
+  <div class="notes" th:if="${invoice.notes != null}"><div class="notes-h" th:text="${labels.notes}">Notes</div><span th:text="${invoice.notes}">Notes</span></div>
+
   <div id="page-fill" class="page-fill" th:style="${pageFill == null ? null : 'height:' + (pageCount == 1 ? pageFill - pageFill / 2 : pageFill) + 'px'}"></div>
   <table class="close"><tr>
     <td>
       <div class="close-h" th:text="${labels.payment}">Règlement</div>
-      <div class="close-line" th:if="${invoice.due != null}" th:text="${labels.payBy + ' ' + invoice.due}">À régler avant le</div>
+      <div class="close-line" th:if="${invoice.due == null}" th:text="${labels.onReceipt}">Payable à réception</div>
+      <div class="close-line" th:if="${invoice.due != null and invoice.schedule == null}" th:text="${labels.payBy + ' ' + invoice.due}">À régler avant le</div>
+      <div class="close-line" th:if="${invoice.schedule != null}" th:text="${labels.perSchedule}">Selon l'échéancier ci-dessus</div>
       <div class="close-line" th:if="${letterhead.ribLine() != null}" th:text="${letterhead.ribLine()}">RIB</div>
       <div class="close-line" th:if="${letterhead.phone() != null}" th:text="${labels.questions + ' ' + letterhead.phone()}">Questions</div>
     </td>

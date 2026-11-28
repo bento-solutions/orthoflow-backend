@@ -44,6 +44,9 @@ class BillingServiceTest {
     @Mock
     private com.orthoflow.billing.infrastructure.adapter.persistence.InvoiceAuditLogJpaRepository auditLogRepository;
 
+    @Mock
+    private com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository paymentPlans;
+
     private BillingService billingService;
 
     @BeforeEach
@@ -53,7 +56,7 @@ class BillingServiceTest {
                 org.mockito.Mockito.mock(com.orthoflow.billing.infrastructure.adapter.persistence.ReceiptJpaRepository.class),
                 org.mockito.Mockito.mock(com.orthoflow.team.application.service.PractitionerService.class),
                 org.mockito.Mockito.mock(com.orthoflow.patient.application.port.PatientLookup.class),
-                id -> { }, com.orthoflow.testsupport.Tenants.fixed(java.util.UUID.randomUUID()));
+                id -> { }, com.orthoflow.testsupport.Tenants.fixed(java.util.UUID.randomUUID()), paymentPlans);
     }
 
     private void stubInvoiceCreation() {
@@ -282,5 +285,172 @@ class BillingServiceTest {
         assertThatThrownBy(() -> billingService.issueInvoice(invoice.getId(), UUID.randomUUID()))
                 .isInstanceOf(ConflictException.class);
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+    }
+
+    @Test
+    void notesComeBackOnTheInvoice() {
+        stubInvoiceCreation();
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("100"), BigDecimal.ZERO);
+        request.setNotes("Pay at the desk");
+        InvoiceResponse response = billingService.createInvoice(request, UUID.randomUUID());
+        assertThat(response.getNotes()).isEqualTo("Pay at the desk");
+    }
+
+    @Test
+    void withoutTermsTheInvoiceIsDueInFourteenDays() {
+        stubInvoiceCreation();
+        InvoiceResponse response = billingService.createInvoice(
+                requestWithLine(BigDecimal.ONE, new BigDecimal("100"), BigDecimal.ZERO), UUID.randomUUID());
+        assertThat(response.getDueDate()).isEqualTo(LocalDate.now().plusDays(14));
+        assertThat(response.getPaymentMode()).isEqualTo("DUE_DATE");
+        verify(paymentPlans, never()).save(any());
+    }
+
+    @Test
+    void immediatePaymentHasNoDeadline() {
+        stubInvoiceCreation();
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("100"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.IMMEDIATE);
+        request.setPayment(terms);
+        InvoiceResponse response = billingService.createInvoice(request, UUID.randomUUID());
+        assertThat(response.getDueDate()).isNull();
+        assertThat(response.getPaymentMode()).isEqualTo("IMMEDIATE");
+        assertThat(response.getPaymentPlan()).isNull();
+        verify(paymentPlans, never()).save(any());
+    }
+
+    @Test
+    void instalmentsGiveOneDeadlinePerPart() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("1000"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(5);
+        terms.setFrequency(PaymentPlan.Frequency.MONTHLY);
+        LocalDate first = LocalDate.now().plusDays(10);
+        terms.setFirstDueDate(first);
+        request.setPayment(terms);
+
+        InvoiceResponse response = billingService.createInvoice(request, UUID.randomUUID());
+
+        assertThat(response.getPaymentMode()).isEqualTo("INSTALMENTS");
+        var parts = response.getPaymentPlan().instalments();
+        assertThat(parts).hasSize(5);
+        assertThat(parts.get(0).dueDate()).isEqualTo(first);
+        assertThat(parts.get(4).dueDate()).isEqualTo(first.plusMonths(4));
+        assertThat(parts.stream().map(p -> p.amount()).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("1000");
+        assertThat(response.getDueDate()).isEqualTo(first.plusMonths(4));
+        assertThat(parts).allSatisfy(p -> assertThat(p.status()).isEqualTo(PaymentPlanInstalment.Status.PENDING));
+    }
+
+    @Test
+    void aSinglePaymentLaterHasOneDeadline() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("300"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(1);
+        LocalDate due = LocalDate.now().plusDays(30);
+        terms.setFirstDueDate(due);
+        request.setPayment(terms);
+
+        InvoiceResponse response = billingService.createInvoice(request, UUID.randomUUID());
+
+        assertThat(response.getPaymentPlan().instalments()).singleElement()
+                .satisfies(p -> assertThat(p.dueDate()).isEqualTo(due));
+        assertThat(response.getDueDate()).isEqualTo(due);
+    }
+
+    @Test
+    void aDeadlineBeforeTheInvoiceIsRefused() {
+        stubInvoiceCreation();
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("300"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(2);
+        terms.setFirstDueDate(LocalDate.now().minusDays(1));
+        request.setPayment(terms);
+        assertThatThrownBy(() -> billingService.createInvoice(request, UUID.randomUUID()))
+                .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
+    }
+
+    @Test
+    void paymentsOnTheInvoiceMarkThePartsPaidInOrder() {
+        UUID id = UUID.randomUUID();
+        Invoice invoice = Invoice.builder().id(id).patientId(UUID.randomUUID()).invoiceNumber("INV-1")
+                .status(InvoiceStatus.PARTIALLY_PAID).issueDate(LocalDate.now()).total(new BigDecimal("900")).build();
+        invoice.getPayments().add(Payment.builder().amount(new BigDecimal("450")).invoice(invoice).build());
+        PaymentPlan plan = PaymentPlan.builder().invoiceId(id).total(new BigDecimal("900")).instalmentCount(3)
+                .frequency(PaymentPlan.Frequency.MONTHLY).startDate(LocalDate.now()).build();
+        for (int i = 1; i <= 3; i++) {
+            plan.getInstalments().add(PaymentPlanInstalment.builder().plan(plan).seq(i)
+                    .dueDate(LocalDate.now().plusMonths(i)).amount(new BigDecimal("300")).build());
+        }
+        when(invoiceRepository.findById(id)).thenReturn(Optional.of(invoice));
+        when(paymentPlans.findByInvoiceIdOrderByCreatedAtDesc(id)).thenReturn(List.of(plan));
+
+        var parts = billingService.getInvoice(id).getPaymentPlan().instalments();
+
+        assertThat(parts.get(0).status()).isEqualTo(PaymentPlanInstalment.Status.PAID);
+        assertThat(parts.get(1).status()).isEqualTo(PaymentPlanInstalment.Status.PENDING);
+        assertThat(parts.get(1).paidAmount()).isEqualByComparingTo("150");
+        assertThat(parts.get(2).paidAmount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void deadlinesCountFromTheFirstOneSoTheDayOfMonthHolds() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("300"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(3);
+        LocalDate first = LocalDate.now().plusYears(1).withMonth(3).withDayOfMonth(30);
+        terms.setFirstDueDate(first);
+        request.setPayment(terms);
+
+        var parts = billingService.createInvoice(request, UUID.randomUUID()).getPaymentPlan().instalments();
+
+        assertThat(parts.get(1).dueDate()).isEqualTo(first.withMonth(4).withDayOfMonth(30));
+        assertThat(parts.get(2).dueDate()).isEqualTo(first.withMonth(5).withDayOfMonth(30));
+    }
+
+    @Test
+    void deadlinesSetByHandAreKept() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("900"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(3);
+        terms.setFrequency(PaymentPlan.Frequency.MONTHLY);
+        LocalDate d1 = LocalDate.now().plusDays(5), d2 = LocalDate.now().plusDays(50), d3 = LocalDate.now().plusDays(51);
+        terms.setFirstDueDate(LocalDate.now().plusDays(30));
+        terms.setDueDates(List.of(d1, d2, d3));
+        request.setPayment(terms);
+
+        var response = billingService.createInvoice(request, UUID.randomUUID());
+
+        assertThat(response.getPaymentPlan().instalments()).extracting(p -> p.dueDate()).containsExactly(d1, d2, d3);
+        assertThat(response.getDueDate()).isEqualTo(d3);
+    }
+
+    @Test
+    void handSetDeadlinesMustMatchThePartsAndRunForward() {
+        stubInvoiceCreation();
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("900"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(2);
+        terms.setDueDates(List.of(LocalDate.now().plusDays(20), LocalDate.now().plusDays(10)));
+        request.setPayment(terms);
+        assertThatThrownBy(() -> billingService.createInvoice(request, UUID.randomUUID()))
+                .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
+        terms.setDueDates(List.of(LocalDate.now().plusDays(20)));
+        assertThatThrownBy(() -> billingService.createInvoice(request, UUID.randomUUID()))
+                .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
     }
 }

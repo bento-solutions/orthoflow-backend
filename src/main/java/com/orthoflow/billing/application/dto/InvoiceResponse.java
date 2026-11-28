@@ -31,6 +31,12 @@ public class InvoiceResponse {
     private BigDecimal balanceDue;
     private String regionCode;
     private OffsetDateTime createdAt;
+    /** Free text entered when the invoice was created. */
+    private String notes;
+    /** IMMEDIATE (no deadline), INSTALMENTS (see paymentPlan) or DUE_DATE (one deadline, dueDate). */
+    private String paymentMode;
+    /** The instalment plan, when the invoice is paid in parts. Only on a single invoice, not in lists. */
+    private InvoicePaymentPlanResponse paymentPlan;
     private List<InvoiceLineResponse> lines;
     private List<PaymentResponse> payments;
 }
