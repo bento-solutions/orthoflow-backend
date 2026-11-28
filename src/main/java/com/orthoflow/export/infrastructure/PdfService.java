@@ -94,6 +94,8 @@ public class PdfService {
             int fillPx = freeSpacePx(first);
             if (fillPx > MIN_FILL_PX) {
                 context.setVariable("pageFill", fillPx);
+                // A one-page document may split the fill (e.g. to centre its lines); a longer one keeps it whole.
+                context.setVariable("pageCount", pageCount(first));
                 second = renderer(templates.process(template, context), rtl, secondOut);
                 second.layout();
                 if (pageCount(second) == pageCount(first)) {
