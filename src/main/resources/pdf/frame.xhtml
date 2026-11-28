@@ -34,6 +34,9 @@
     #page-footer { position: running(page-footer); width: 100%; direction: ltr; text-align: left; }
     table.ph { width: 100%; border-collapse: collapse; }
     table.ph td { vertical-align: bottom; padding: 0; }
+    table.ph-id { border-collapse: collapse; }
+    table.ph-id td { vertical-align: middle; padding: 0; }
+    table.ph-id td.ph-logo { padding-right: 4mm; }
     td.ph-logo { width: 1%; padding-right: 4mm; }
     td.ph-logo img { max-height: 18mm; max-width: 44mm; }
     .ph-name { font-size: 14pt; font-weight: bold; color: #1d6577; }
@@ -127,12 +130,17 @@
   <!-- The header: the clinic on the left, under its logo's side, and what this document is on the right. -->
   <div th:fragment="header(title, reference, practitionerLine)" id="page-header" dir="ltr">
     <table class="ph"><tr>
+      <td>
+      <!-- The logo and the clinic's name share a middle line, whichever of the two is taller. -->
+      <table class="ph-id"><tr>
       <td class="ph-logo" th:if="${letterhead.logoDataUri != null}"><img th:src="${letterhead.logoDataUri}" th:alt="${letterhead.name}"/></td>
       <td>
         <div class="ph-name" th:text="${letterhead.name}">Cabinet</div>
         <div class="ph-who" th:if="${practitionerLine != null}" th:text="${practitionerLine}">Dr · INPE</div>
         <div class="ph-line" th:if="${letterhead.addressLine() != null}" th:text="${letterhead.addressLine()}">Adresse</div>
         <div class="ph-line" th:unless="${letterhead.contactParts().isEmpty()}"><th:block th:each="part, at : ${letterhead.contactParts()}"><span class="nw" th:text="${at.last ? part : part + ' ·'}">05 22 00 00 00 ·</span> </th:block></div>
+      </td>
+      </tr></table>
       </td>
       <td class="ph-doc">
         <table class="motif"><tr>
