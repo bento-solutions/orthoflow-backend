@@ -103,4 +103,57 @@ class InvoicePdfDbTest extends SpringDbTest {
                 .isInstanceOfSatisfying(IncompleteProfileException.class,
                         e -> assertThat(e.missing()).containsExactly("ice", "address"));
     }
+
+    @Test
+    void anInvoicePaidInPartsPrintsEachDeadlineAndItsNotes() throws Exception {
+        JdbcTemplate jdbc = PostgresTestSupport.jdbc();
+        UUID practice = PostgresTestSupport.newPractice(jdbc);
+        UUID patient = PostgresTestSupport.patient(jdbc, practice, "Sara", "Idrissi", "1992-02-02", "0633333333", null);
+        UUID admin = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email, password_hash, first_name, last_name, role, practice_id) VALUES (?, ?, 'x', 'A', 'B', 'ADMIN', ?)",
+                admin, admin + "@x.ma", practice);
+        UUID invoice = UUID.randomUUID();
+        jdbc.update("INSERT INTO invoices (id, practice_id, patient_id, invoice_number, status, currency, subtotal, tax_amount, total, region_code, issue_date, due_date, notes, created_by) "
+                + "VALUES (?, ?, ?, ?, 'SENT', 'MAD', 900, 0, 900, 'MA', '2026-12-01', '2027-03-01', 'Pose de l''appareil en janvier', ?)",
+                invoice, practice, patient, "INV-" + invoice.toString().substring(0, 8), admin);
+        jdbc.update("INSERT INTO invoice_lines (id, invoice_id, act_code, label, quantity, unit_price, discount_pct, line_total, sort_order, practice_id) "
+                + "VALUES (?, ?, 'ORT', 'Traitement orthodontique', 1, 900, 0, 900, 0, ?)", UUID.randomUUID(), invoice, practice);
+        UUID plan = UUID.randomUUID();
+        jdbc.update("INSERT INTO payment_plans (id, version, practice_id, patient_id, invoice_id, total, down_payment, instalment_count, frequency, start_date, status, created_at, updated_at) "
+                + "VALUES (?, 0, ?, ?, ?, 900, 0, 3, 'MONTHLY', '2026-12-01', 'ACTIVE', now(), now())", plan, practice, patient, invoice);
+        String[] dates = {"2027-01-01", "2027-02-01", "2027-03-01"};
+        for (int i = 0; i < 3; i++) {
+            jdbc.update("INSERT INTO payment_plan_instalments (id, practice_id, plan_id, seq, due_date, amount, paid_amount, status) "
+                    + "VALUES (?, ?, ?, ?, ?::date, 300, 0, 'PENDING')", UUID.randomUUID(), practice, plan, i + 1, dates[i]);
+        }
+        signInAs(admin, practice);
+
+        try (var document = org.apache.pdfbox.Loader.loadPDF(invoicePdf.render(invoice, "fr").bytes())) {
+            String text = new PDFTextStripper().getText(document);
+            assertThat(text).contains("En 3 fois (mensuel)").contains("Échéancier de paiement")
+                    .contains("1 / 3").contains("01/01/2027").contains("3 / 3").contains("01/03/2027")
+                    .contains("Selon l'échéancier ci-dessus").contains("Pose de l'appareil en janvier");
+        }
+    }
+
+    @Test
+    void anInvoicePaidOnReceiptHasNoDeadline() throws Exception {
+        JdbcTemplate jdbc = PostgresTestSupport.jdbc();
+        UUID practice = PostgresTestSupport.newPractice(jdbc);
+        UUID patient = PostgresTestSupport.patient(jdbc, practice, "Nour", "Tazi", "1993-03-03", "0644444444", null);
+        UUID admin = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email, password_hash, first_name, last_name, role, practice_id) VALUES (?, ?, 'x', 'A', 'B', 'ADMIN', ?)",
+                admin, admin + "@x.ma", practice);
+        UUID invoice = UUID.randomUUID();
+        jdbc.update("INSERT INTO invoices (id, practice_id, patient_id, invoice_number, status, currency, subtotal, tax_amount, total, region_code, issue_date, created_by) "
+                + "VALUES (?, ?, ?, ?, 'SENT', 'MAD', 400, 0, 400, 'MA', current_date, ?)", invoice, practice, patient, "INV-" + invoice.toString().substring(0, 8), admin);
+        jdbc.update("INSERT INTO invoice_lines (id, invoice_id, act_code, label, quantity, unit_price, discount_pct, line_total, sort_order, practice_id) "
+                + "VALUES (?, ?, 'C', 'Consultation', 1, 400, 0, 400, 0, ?)", UUID.randomUUID(), invoice, practice);
+        signInAs(admin, practice);
+
+        try (var document = org.apache.pdfbox.Loader.loadPDF(invoicePdf.render(invoice, "en").bytes())) {
+            String text = new PDFTextStripper().getText(document);
+            assertThat(text).contains("Payable on receipt").doesNotContain("Payable by").doesNotContain("Payment schedule");
+        }
+    }
 }

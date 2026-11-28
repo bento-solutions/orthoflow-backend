@@ -29,6 +29,10 @@ public class CreateInvoiceRequest {
 
     private String notes;
 
+    /** How it will be paid. Omitted: one payment due in 14 days, as before. */
+    @Valid
+    private PaymentTermsRequest payment;
+
     @NotEmpty(message = "An invoice must have at least one line")
     @Valid
     private List<InvoiceLineRequest> lines;
