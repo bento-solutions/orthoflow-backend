@@ -17,6 +17,13 @@ public interface PaymentPlanJpaRepository extends JpaRepository<PaymentPlan, UUI
 
     List<PaymentPlan> findByPatientIdAndPracticeIdOrderByCreatedAtDesc(UUID patientId, UUID practiceId);
 
+    /** The plans an invoice is paid by, newest first (normally one). */
+    List<PaymentPlan> findByInvoiceIdOrderByCreatedAtDesc(UUID invoiceId);
+
+    /** Which of these invoices are paid by instalments. */
+    @Query("SELECT DISTINCT p.invoiceId FROM PaymentPlan p WHERE p.invoiceId IN :ids")
+    List<UUID> invoicesWithPlans(@Param("ids") java.util.Collection<UUID> ids);
+
     /** Instalments waiting to be paid and due by a date, soonest first: the "to do today" list. */
     @Query("""
             SELECT i FROM PaymentPlanInstalment i JOIN FETCH i.plan p

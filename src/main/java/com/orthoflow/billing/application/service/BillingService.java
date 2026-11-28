@@ -8,9 +8,11 @@ import com.orthoflow.billing.domain.model.*;
 import com.orthoflow.billing.domain.repository.InvoiceRepository;
 import com.orthoflow.billing.domain.repository.PaymentRepository;
 import com.orthoflow.billing.infrastructure.adapter.persistence.InvoiceAuditLogJpaRepository;
+import com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository;
 import com.orthoflow.billing.infrastructure.adapter.persistence.ReceiptJpaRepository;
 import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.NotFoundException;
+import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.patient.application.port.PatientLookup;
 import com.orthoflow.team.application.service.PractitionerService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -44,6 +47,8 @@ public class BillingService {
     private final PatientLookup patientLookup;
     private final InvoiceAttributionGuard attributionGuard;
     private final CurrentPractice currentPractice;
+    /** The repository, not PaymentPlanService: that one depends on receipts, which depend on this service. */
+    private final PaymentPlanJpaRepository paymentPlans;
 
     /**
      * Writes to billing_audit_log, which existed since the first migration
@@ -81,7 +86,7 @@ public class BillingService {
                 .invoiceNumber(invoiceNumber)
                 .status(InvoiceStatus.DRAFT)
                 .issueDate(LocalDate.now())
-                .dueDate(LocalDate.now().plusDays(14))
+                .dueDate(defaultDueDate(request.getPayment()))
                 .currency(request.getCurrency())
                 .regionCode(request.getRegionCode())
                 .notes(request.getNotes())
@@ -128,10 +133,58 @@ public class BillingService {
         invoice.setTotal(taxableAmount.add(taxAmount));
 
         Invoice saved = invoiceRepository.save(invoice);
+        PaymentPlan plan = planFor(saved, request.getPayment(), creatorId);
         audit(saved.getId(), "CREATED", creatorId, Map.of(
                 "invoiceNumber", invoiceNumber,
-                "total", saved.getTotal().toString()));
-        return mapToResponse(saved);
+                "total", saved.getTotal().toString(),
+                "payment", request.getPayment() == null ? "DEFAULT" : request.getPayment().getMode().name()));
+        return mapToResponse(saved, patientLookup.displayNames(practiceId, List.of(saved.getPatientId())).get(saved.getPatientId()),
+                plan == null ? Optional.empty() : Optional.of(plan));
+    }
+
+    /** No terms given: 14 days, as before. Paid on receipt: no deadline. In parts: the last part's, set by planFor. */
+    private static LocalDate defaultDueDate(PaymentTermsRequest payment) {
+        return payment == null ? LocalDate.now().plusDays(14) : null;
+    }
+
+    /**
+     * For an invoice paid in parts, the instalment plan over its total: part 1 due on the first
+     * deadline, the next ones a period apart. The invoice's own deadline becomes the last part's.
+     */
+    private PaymentPlan planFor(Invoice invoice, PaymentTermsRequest payment, UUID actorId) {
+        if (payment == null || payment.getMode() != PaymentTermsRequest.Mode.INSTALMENTS) return null;
+        if (invoice.getTotal().signum() <= 0) {
+            throw new ValidationException("An invoice with nothing to pay cannot be paid in instalments");
+        }
+        int count = payment.getInstalmentCount() == null ? 1 : payment.getInstalmentCount();
+        PaymentPlan.Frequency frequency = payment.getFrequency() == null ? PaymentPlan.Frequency.MONTHLY : payment.getFrequency();
+        LocalDate first = payment.getFirstDueDate() == null ? after(invoice.getIssueDate(), frequency, 1) : payment.getFirstDueDate();
+        if (first.isBefore(invoice.getIssueDate())) {
+            throw new ValidationException("The first deadline cannot be before the invoice date");
+        }
+        // The schedule puts part i at start + i periods, so start one period before the first deadline.
+        LocalDate start = after(first, frequency, -1);
+        PaymentPlan plan = PaymentPlan.builder().practiceId(invoice.getPracticeId()).patientId(invoice.getPatientId())
+                .invoiceId(invoice.getId()).practitionerId(invoice.getPractitionerId())
+                .total(invoice.getTotal()).downPayment(BigDecimal.ZERO).instalmentCount(count).frequency(frequency)
+                .startDate(start).createdBy(actorId).build();
+        for (PaymentPlanService.Slot slot : PaymentPlanService.schedule(invoice.getTotal(), BigDecimal.ZERO, count, frequency, start)) {
+            plan.getInstalments().add(PaymentPlanInstalment.builder().plan(plan).seq(slot.seq())
+                    .dueDate(slot.dueDate()).amount(slot.amount()).build());
+        }
+        PaymentPlan saved = paymentPlans.save(plan);
+        invoice.setDueDate(saved.getInstalments().get(saved.getInstalments().size() - 1).getDueDate());
+        invoiceRepository.save(invoice);
+        return saved;
+    }
+
+    private static LocalDate after(LocalDate date, PaymentPlan.Frequency frequency, int periods) {
+        return switch (frequency) {
+            case WEEKLY -> date.plusWeeks(periods);
+            case BIWEEKLY -> date.plusWeeks(2L * periods);
+            case MONTHLY -> date.plusMonths(periods);
+            case QUARTERLY -> date.plusMonths(3L * periods);
+        };
     }
 
     /**
@@ -330,7 +383,13 @@ public class BillingService {
                 : invoiceRepository.findAll(pageable);
         Map<UUID, String> names = patientLookup.displayNames(currentPractice.require(),
                 invoices.getContent().stream().map(Invoice::getPatientId).toList());
-        return invoices.map(invoice -> mapToResponse(invoice, names.get(invoice.getPatientId())));
+        java.util.Set<UUID> withPlans = invoices.isEmpty() ? java.util.Set.of()
+                : new java.util.HashSet<>(paymentPlans.invoicesWithPlans(invoices.getContent().stream().map(Invoice::getId).toList()));
+        return invoices.map(invoice -> {
+            InvoiceResponse response = mapToResponse(invoice, names.get(invoice.getPatientId()), null);
+            if (withPlans.contains(invoice.getId())) response.setPaymentMode("INSTALMENTS");
+            return response;
+        });
     }
 
     @Transactional(readOnly = true)
@@ -387,10 +446,12 @@ public class BillingService {
 
     private InvoiceResponse mapToResponse(Invoice invoice) {
         return mapToResponse(invoice, patientLookup.displayNames(invoice.getPracticeId(), List.of(invoice.getPatientId()))
-                .get(invoice.getPatientId()));
+                .get(invoice.getPatientId()), paymentPlans.findByInvoiceIdOrderByCreatedAtDesc(invoice.getId()).stream()
+                .filter(p -> p.getStatus() != PaymentPlan.Status.CANCELLED).findFirst());
     }
 
-    private InvoiceResponse mapToResponse(Invoice invoice, String patientName) {
+    /** {@code plan}: null when not looked up (lists), empty when the invoice has none. */
+    private InvoiceResponse mapToResponse(Invoice invoice, String patientName, Optional<PaymentPlan> plan) {
         BigDecimal amountPaid = round(totalPaid(invoice));
         BigDecimal balanceDue = invoice.getTotal() != null ? invoice.getTotal().subtract(amountPaid) : null;
 
@@ -413,9 +474,36 @@ public class BillingService {
                 .balanceDue(balanceDue)
                 .regionCode(invoice.getRegionCode())
                 .createdAt(invoice.getCreatedAt())
+                .notes(invoice.getNotes())
+                .paymentMode(plan != null && plan.isPresent() ? "INSTALMENTS" : invoice.getDueDate() == null ? "IMMEDIATE" : "DUE_DATE")
+                .paymentPlan(plan == null ? null : plan.map(p -> mapPlan(p, amountPaid)).orElse(null))
                 .lines(invoice.getLines().stream().map(this::mapLineToResponse).collect(Collectors.toList()))
                 .payments(invoice.getPayments().stream().map(this::mapPaymentToResponse).collect(Collectors.toList()))
                 .build();
+    }
+
+    /**
+     * The plan with each part's state. Money paid on the invoice, at the desk or against a part, is
+     * counted against the parts in order, so a part reads paid once the invoice's payments cover it.
+     */
+    private InvoicePaymentPlanResponse mapPlan(PaymentPlan p, BigDecimal invoicePaid) {
+        LocalDate today = LocalDate.now();
+        BigDecimal left = invoicePaid == null ? BigDecimal.ZERO : invoicePaid;
+        List<InvoicePaymentPlanResponse.Part> parts = new java.util.ArrayList<>();
+        for (PaymentPlanInstalment i : p.getInstalments()) {
+            if (i.getStatus() == PaymentPlanInstalment.Status.CANCELLED) {
+                parts.add(new InvoicePaymentPlanResponse.Part(i.getId(), i.getSeq(), i.getDueDate(), i.getAmount(),
+                        i.getPaidAmount(), i.getStatus(), false));
+                continue;
+            }
+            BigDecimal covered = left.min(i.getAmount()).max(i.getPaidAmount());
+            left = left.subtract(covered).max(BigDecimal.ZERO);
+            boolean paid = covered.compareTo(i.getAmount()) >= 0;
+            parts.add(new InvoicePaymentPlanResponse.Part(i.getId(), i.getSeq(), i.getDueDate(), i.getAmount(), covered,
+                    paid ? PaymentPlanInstalment.Status.PAID : PaymentPlanInstalment.Status.PENDING,
+                    !paid && i.getDueDate().isBefore(today)));
+        }
+        return new InvoicePaymentPlanResponse(p.getId(), p.getFrequency(), p.getInstalmentCount(), p.getStatus(), parts);
     }
 
     private InvoiceLineResponse mapLineToResponse(InvoiceLine line) {
