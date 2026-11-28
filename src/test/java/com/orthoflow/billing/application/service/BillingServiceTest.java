@@ -399,4 +399,22 @@ class BillingServiceTest {
         assertThat(parts.get(1).paidAmount()).isEqualByComparingTo("150");
         assertThat(parts.get(2).paidAmount()).isEqualByComparingTo("0");
     }
+
+    @Test
+    void deadlinesCountFromTheFirstOneSoTheDayOfMonthHolds() {
+        stubInvoiceCreation();
+        when(paymentPlans.save(any(PaymentPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateInvoiceRequest request = requestWithLine(BigDecimal.ONE, new BigDecimal("300"), BigDecimal.ZERO);
+        com.orthoflow.billing.application.dto.PaymentTermsRequest terms = new com.orthoflow.billing.application.dto.PaymentTermsRequest();
+        terms.setMode(com.orthoflow.billing.application.dto.PaymentTermsRequest.Mode.INSTALMENTS);
+        terms.setInstalmentCount(3);
+        LocalDate first = LocalDate.now().plusYears(1).withMonth(3).withDayOfMonth(30);
+        terms.setFirstDueDate(first);
+        request.setPayment(terms);
+
+        var parts = billingService.createInvoice(request, UUID.randomUUID()).getPaymentPlan().instalments();
+
+        assertThat(parts.get(1).dueDate()).isEqualTo(first.withMonth(4).withDayOfMonth(30));
+        assertThat(parts.get(2).dueDate()).isEqualTo(first.withMonth(5).withDayOfMonth(30));
+    }
 }

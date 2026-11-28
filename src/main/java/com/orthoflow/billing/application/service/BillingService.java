@@ -162,15 +162,17 @@ public class BillingService {
         if (first.isBefore(invoice.getIssueDate())) {
             throw new ValidationException("The first deadline cannot be before the invoice date");
         }
-        // The schedule puts part i at start + i periods, so start one period before the first deadline.
+        // The plan's start is one period before part 1, as the plan screens read it.
         LocalDate start = after(first, frequency, -1);
         PaymentPlan plan = PaymentPlan.builder().practiceId(invoice.getPracticeId()).patientId(invoice.getPatientId())
                 .invoiceId(invoice.getId()).practitionerId(invoice.getPractitionerId())
                 .total(invoice.getTotal()).downPayment(BigDecimal.ZERO).instalmentCount(count).frequency(frequency)
                 .startDate(start).createdBy(actorId).build();
         for (PaymentPlanService.Slot slot : PaymentPlanService.schedule(invoice.getTotal(), BigDecimal.ZERO, count, frequency, start)) {
+            // Dated from the first deadline itself, so a first deadline on the 30th keeps the 30th
+            // (counting from a start one month earlier would slip to the 28th after February).
             plan.getInstalments().add(PaymentPlanInstalment.builder().plan(plan).seq(slot.seq())
-                    .dueDate(slot.dueDate()).amount(slot.amount()).build());
+                    .dueDate(after(first, frequency, slot.seq() - 1)).amount(slot.amount()).build());
         }
         PaymentPlan saved = paymentPlans.save(plan);
         invoice.setDueDate(saved.getInstalments().get(saved.getInstalments().size() - 1).getDueDate());
