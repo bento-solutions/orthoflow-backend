@@ -273,6 +273,12 @@ class SecurityPolicyTest {
                         "recording payment is front-desk work", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.POST, "/invoices/" + ID + "/issue",
                         "issuing an invoice (or printing a draft) is front-desk work", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/quotes",
+                        "writing a devis is the doctor's or the front desk's work", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/quotes/" + ID + "/accept",
+                        "recording the patient's yes is the doctor's or the front desk's work", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.GET, "/quotes",
+                        "reading devis is open to whoever reads invoices", ASSISTANT, DOCTOR, ADMIN),
 
                 // ── Practice settings ────────────────────────────────────────
                 Case.restricted(HttpMethod.GET, "/settings/practice",
