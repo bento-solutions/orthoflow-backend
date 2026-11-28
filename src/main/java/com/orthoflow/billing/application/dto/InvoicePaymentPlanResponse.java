@@ -12,6 +12,7 @@ import java.util.UUID;
 public record InvoicePaymentPlanResponse(UUID id, PaymentPlan.Frequency frequency, int instalmentCount,
                                          PaymentPlan.Status status, List<Part> instalments) {
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "InvoicePaymentPart")
     public record Part(UUID id, int seq, LocalDate dueDate, BigDecimal amount, BigDecimal paidAmount,
                        PaymentPlanInstalment.Status status, boolean overdue) {
     }
