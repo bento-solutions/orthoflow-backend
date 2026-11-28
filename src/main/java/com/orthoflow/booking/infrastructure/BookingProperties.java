@@ -18,7 +18,7 @@ public class BookingProperties {
      * Doctor account whose calendar drives public availability and direct bookings
      * on the /book surface.
      */
-    private String doctorEmail = "achraf.ouajid@bentosolutions.com";
+    private String doctorEmail = "ortho@crmbento.com";
 
     /** When true, public booking creates a confirmed appointment directly instead of a pending request. */
     private boolean directBook = true;
