@@ -49,12 +49,23 @@ public final class BookingDtos {
 
     public record Submit(@NotNull UUID appointmentTypeId, UUID practitionerId, @NotNull OffsetDateTime startsAt,
                          @NotBlank @Size(max = 255) String firstName, @NotBlank @Size(max = 255) String lastName,
-                         @Size(max = 40) String phone, @Email @Size(max = 255) String email, @Past LocalDate dateOfBirth,
+                         @Size(max = 40) String phone, @Email @Size(max = 255) String email, @PastOrPresent LocalDate dateOfBirth,
                          @Size(max = 1000) String note, @Pattern(regexp = "fr|en|ar") String language,
                          @AssertTrue(message = "consent is required") boolean consent,
                          /** A hidden field a person never fills; a bot does. */ String website,
                          /** The page the request was made on: BOOKING_PAGE (default) or the clinic's LANDING_PAGE. */
                          @Pattern(regexp = "BOOKING_PAGE|LANDING_PAGE") String source) {
+
+        public Submit {
+            if (email != null) {
+                email = email.trim();
+                if (email.isEmpty()) {
+                    email = null;
+                } else {
+                    email = email.replaceFirst(",([a-zA-Z]{2,})$", ".$1");
+                }
+            }
+        }
 
         public Submit(UUID appointmentTypeId, UUID practitionerId, OffsetDateTime startsAt, String firstName, String lastName,
                       String phone, String email, LocalDate dateOfBirth, String note, String language, boolean consent, String website) {

@@ -2,7 +2,7 @@ package com.orthoflow.patient.application.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Past;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -29,7 +29,7 @@ public class UpdatePatientRequest extends PatientExtras {
     @Size(max = 255)
     private String lastName;
 
-    @Past
+    @PastOrPresent
     private LocalDate dateOfBirth;
 
     @Pattern(regexp = "[MFmf]", message = "gender must be 'M' or 'F'")

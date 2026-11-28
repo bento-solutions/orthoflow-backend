@@ -7,7 +7,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Past;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -97,7 +97,7 @@ public class CommitConsultationRequest {
         private String firstName;
         @Size(max = 255)
         private String lastName;
-        @Past
+        @PastOrPresent
         private LocalDate dateOfBirth;
         @Pattern(regexp = "[MFmf]", message = "gender must be 'M' or 'F'")
         private String gender;

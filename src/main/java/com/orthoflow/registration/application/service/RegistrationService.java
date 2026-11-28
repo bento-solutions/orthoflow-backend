@@ -46,13 +46,24 @@ public class RegistrationService {
     }
 
     public record Form(@NotBlank @Size(max = 255) String firstName, @NotBlank @Size(max = 255) String lastName,
-                       @Pattern(regexp = "[MFmf]") String gender, @Past LocalDate dateOfBirth, @Size(max = 50) String phone,
+                       @Pattern(regexp = "[MFmf]") String gender, @PastOrPresent LocalDate dateOfBirth, @Size(max = 50) String phone,
                        @Email @Size(max = 255) String email, @Size(max = 2000) String address, @Size(max = 50) String cin,
                        @Size(max = 255) String guardianName, @Size(max = 50) String guardianPhone,
                        @Size(max = 100) String insuranceProvider, @Size(max = 100) String insuranceNumber,
                        @Size(max = 150) String occupation, @Pattern(regexp = "fr|en|ar") String language,
                        @AssertTrue(message = "consent is required") boolean consent, boolean consentWhatsapp, boolean consentEmail,
                        /** A hidden field a person never fills; a bot does. */ String website) {
+
+        public Form {
+            if (email != null) {
+                email = email.trim();
+                if (email.isEmpty()) {
+                    email = null;
+                } else {
+                    email = email.replaceFirst(",([a-zA-Z]{2,})$", ".$1");
+                }
+            }
+        }
     }
 
     public record Pending(UUID id, String firstName, String lastName, String gender, LocalDate dateOfBirth, String phone, String email,
