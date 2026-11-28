@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<!-- A devis as the patient takes it home: the shared frame (clinic header, legal footer), the acts
+     proposed with their teeth and prices, the validity date, and a box for the patient's
+     "Bon pour accord" next to the clinic's stamp. Rendered by QuotePdfService. -->
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org" th:lang="${lang}" th:dir="${dir}">
+<head>
+  <meta charset="UTF-8"/>
+  <title th:text="${labels.title + ' ' + quote.number}">Devis</title>
+  <style th:replace="~{frame :: style('A4', '40mm 14mm 20mm 14mm')}"></style>
+  <style>
+    table.kv { border-collapse: collapse; }
+    table.kv td { padding: 1.2px 0; vertical-align: top; }
+    table.kv td.k { padding-right: 4mm; }
+    [dir=rtl] table.kv td.k { padding-right: 0; padding-left: 4mm; }
+    .subject { margin: 4mm 0 0 0; font-weight: bold; }
+    .notes { margin-top: 4mm; font-size: 8.5pt; color: #3e4c59; white-space: pre-line; }
+    .consent { height: 26mm; border: 0.8pt solid #9aa5b1; }
+  </style>
+</head>
+<body>
+  <div th:replace="~{frame :: header(${labels.title}, ${'N° ' + quote.number + ' · ' + quote.issued}, null)}"></div>
+  <div th:replace="~{frame :: footer(false)}"></div>
+
+  <h1 th:text="${labels.title}">DEVIS</h1>
+  <div class="docno" th:text="${'N° ' + quote.number}">N° 1</div>
+
+  <table class="meta"><tr>
+    <td><div class="box">
+      <div class="label" th:text="${labels.patient}">Patient</div>
+      <div class="who" th:text="${quote.patient}">Patient</div>
+      <div th:if="${quote.patientCode != null}"><span th:text="${labels.file}">Dossier</span> <span th:text="${quote.patientCode}">P-1</span></div>
+    </div></td>
+    <td><div class="box">
+      <table class="kv">
+        <tr><td class="k label" th:text="${labels.issued}">Date</td><td th:text="${quote.issued}"></td></tr>
+        <tr><td class="k label" th:text="${labels.validUntil}">Valable jusqu'au</td><td th:text="${quote.validUntil}"></td></tr>
+        <tr th:if="${quote.practitioner != null}"><td class="k label" th:text="${labels.practitioner}">Praticien</td><td th:text="${quote.practitioner}"></td></tr>
+      </table>
+    </div></td>
+  </tr></table>
+
+  <div class="subject" th:if="${quote.title != null}" th:text="${quote.title}">Traitement orthodontique</div>
+
+  <table class="lines">
+    <thead><tr>
+      <th scope="col" th:text="${labels.code}">Code</th>
+      <th scope="col" th:text="${labels.description}">Désignation</th>
+      <th scope="col" class="center" th:text="${labels.teeth}">Dents</th>
+      <th scope="col" class="center" th:text="${labels.qty}">Qté</th>
+      <th scope="col" class="right" th:text="${labels.unit}">P.U.</th>
+      <th scope="col" class="right" th:text="${labels.discount}">Remise</th>
+      <th scope="col" class="right" th:text="${labels.total}">Total</th>
+    </tr></thead>
+    <tbody>
+      <tr th:each="line : ${quote.lines}">
+        <td th:text="${line.code}"></td>
+        <td th:text="${line.label}"></td>
+        <td class="center" th:text="${line.teeth}"></td>
+        <td class="center" th:text="${line.qty}"></td>
+        <td class="right" th:text="${line.unit}"></td>
+        <td class="right" th:text="${line.discount}"></td>
+        <td class="right" th:text="${line.total}"></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <table class="totals">
+    <tr><td th:text="${labels.subtotal}">Sous-total</td><td class="right" th:text="${quote.subtotal}"></td></tr>
+    <tr th:if="${quote.discount != null}"><td th:text="${labels.discount}">Remise</td><td class="right" th:text="${'- ' + quote.discount}"></td></tr>
+    <tr class="grand"><td th:text="${labels.total}">Total</td><td class="right" th:text="${quote.total + ' ' + quote.currency}"></td></tr>
+  </table>
+
+  <div class="words" th:if="${quote.words != null}"><span th:text="${labels.words}">Arrêté le présent devis à la somme de</span> <b th:text="${quote.words}">mille dirhams</b>.</div>
+
+  <div class="notes" th:if="${quote.notes != null}" th:text="${quote.notes}">Notes</div>
+  <div class="notes" th:text="${labels.validity}">Devis valable jusqu'à la date indiquée.</div>
+
+  <div id="page-fill" class="page-fill" th:style="${pageFill == null ? null : 'height:' + pageFill + 'px'}"></div>
+  <table class="close"><tr>
+    <td>
+      <div class="close-h" th:text="${labels.consent}">Bon pour accord</div>
+      <div class="close-line" th:text="${labels.consentHint}">Date et signature du patient</div>
+      <div class="consent"></div>
+    </td>
+    <td>
+      <div class="sign-space"></div>
+      <div class="sign-rule" th:text="${labels.signature}">Cachet et signature</div>
+    </td>
+  </tr></table>
+  <div id="page-end"></div>
+</body>
+</html>

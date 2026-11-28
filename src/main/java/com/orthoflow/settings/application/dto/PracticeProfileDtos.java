@@ -33,13 +33,14 @@ public final class PracticeProfileDtos {
             @Pattern(regexp = "[A-Z]{3}") String currency,
             @Size(max = 50) String timezone,
             @Pattern(regexp = "fr|en|ar") String defaultLanguage,
-            UUID logoFileId) {
+            UUID logoFileId,
+            @Min(1) @Max(730) Integer quoteValidityDays) {
 
         public static Profile from(PracticeProfile p) {
             return new Profile(p.getName(), p.getLegalName(), p.getIce(), p.getTaxId(), p.getPatente(),
                     p.getRc(), p.getCnssNumber(), p.getRib(), p.getInpe(), p.getAddress(), p.getCity(), p.getPhone(),
                     p.getEmail(), p.getWebsite(), p.getCurrency(), p.getTimezone(), p.getDefaultLanguage(),
-                    p.getLogoFileId());
+                    p.getLogoFileId(), p.getQuoteValidityDays());
         }
     }
 

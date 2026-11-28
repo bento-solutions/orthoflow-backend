@@ -76,6 +76,11 @@ public class PracticeProfile {
     @Builder.Default
     private String defaultLanguage = "fr";
 
+    /** How long a devis stays valid when it is written, in days. */
+    @Column(name = "quote_validity_days", nullable = false)
+    @Builder.Default
+    private int quoteValidityDays = 90;
+
     @Column(nullable = false)
     @Builder.Default
     private boolean active = true;

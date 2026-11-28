@@ -56,6 +56,7 @@ public class PracticeProfileService {
         if (request.currency() != null) p.setCurrency(request.currency());
         if (request.timezone() != null) p.setTimezone(request.timezone());
         if (request.defaultLanguage() != null) p.setDefaultLanguage(request.defaultLanguage());
+        if (request.quoteValidityDays() != null) p.setQuoteValidityDays(request.quoteValidityDays());
         return Profile.from(profiles.save(p));
     }
 

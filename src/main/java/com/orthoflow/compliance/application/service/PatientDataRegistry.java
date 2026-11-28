@@ -53,6 +53,8 @@ public class PatientDataRegistry {
             Map.entry("prescriptions", Rule.DELETE),
             Map.entry("insurance_forms", Rule.DELETE),
             Map.entry("lab_orders", Rule.DELETE),
+            // A devis is a proposal, not an accounting record: it goes with the patient.
+            Map.entry("quotes", Rule.DELETE),
             Map.entry("tasks", Rule.DELETE),
             Map.entry("waiting_list_entries", Rule.DELETE),
             Map.entry("satisfaction_surveys", Rule.DELETE),
