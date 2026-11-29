@@ -53,6 +53,7 @@ public class PracticeProfileService {
         p.setPhone(blankToNull(request.phone()));
         p.setEmail(blankToNull(request.email()));
         p.setWebsite(blankToNull(request.website()));
+        p.setGoogleMapsUrl(blankToNull(request.googleMapsUrl()));
         if (request.currency() != null) p.setCurrency(request.currency());
         if (request.timezone() != null) p.setTimezone(request.timezone());
         if (request.defaultLanguage() != null) p.setDefaultLanguage(request.defaultLanguage());

@@ -30,6 +30,7 @@ public final class PracticeProfileDtos {
             @Size(max = 40) String phone,
             @Email @Size(max = 255) String email,
             @Size(max = 255) String website,
+            @Size(max = 500) String googleMapsUrl,
             @Pattern(regexp = "[A-Z]{3}") String currency,
             @Size(max = 50) String timezone,
             @Pattern(regexp = "fr|en|ar") String defaultLanguage,
@@ -39,8 +40,8 @@ public final class PracticeProfileDtos {
         public static Profile from(PracticeProfile p) {
             return new Profile(p.getName(), p.getLegalName(), p.getIce(), p.getTaxId(), p.getPatente(),
                     p.getRc(), p.getCnssNumber(), p.getRib(), p.getInpe(), p.getAddress(), p.getCity(), p.getPhone(),
-                    p.getEmail(), p.getWebsite(), p.getCurrency(), p.getTimezone(), p.getDefaultLanguage(),
-                    p.getLogoFileId(), p.getQuoteValidityDays());
+                    p.getEmail(), p.getWebsite(), p.getGoogleMapsUrl(), p.getCurrency(), p.getTimezone(),
+                    p.getDefaultLanguage(), p.getLogoFileId(), p.getQuoteValidityDays());
         }
     }
 

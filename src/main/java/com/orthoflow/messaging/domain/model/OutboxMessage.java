@@ -64,6 +64,9 @@ public class OutboxMessage {
     @Column(name = "related_id")
     private UUID relatedId;
 
+    @Column(name = "attachment_file_id")
+    private UUID attachmentFileId;
+
     @Column(name = "dedupe_key", unique = true)
     private String dedupeKey;
 

@@ -21,6 +21,7 @@ public class MessagingErasureListener implements PatientErasureListener {
 
     @Override
     public void onPatientErased(UUID patientId) {
+        jdbc.update("DELETE FROM whatsapp_appointment_flows WHERE patient_id = ?", patientId);
         jdbc.update("DELETE FROM message_events WHERE patient_id = ? OR outbox_id IN (SELECT id FROM message_outbox WHERE patient_id = ?)", patientId, patientId);
         jdbc.update("DELETE FROM message_outbox WHERE patient_id = ?", patientId);
     }

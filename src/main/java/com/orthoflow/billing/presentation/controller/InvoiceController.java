@@ -24,6 +24,7 @@ public class InvoiceController {
     private final CurrentUserProvider currentUserProvider;
     private final com.orthoflow.billing.application.service.InvoicePdfService invoicePdf;
     private final com.orthoflow.export.application.service.ExportService exportService;
+    private final com.orthoflow.messaging.application.service.DocumentWhatsAppService documentWhatsApp;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,10 +46,24 @@ public class InvoiceController {
 
     /** The printed invoice, with the clinic's letterhead, in {@code lang} (fr, en, ar). */
     @GetMapping("/{id}/pdf")
-    public org.springframework.http.ResponseEntity<byte[]> pdf(@PathVariable UUID id, @RequestParam(defaultValue = "fr") String lang) {
+    public org.springframework.http.ResponseEntity<byte[]> pdf(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "fr") String lang,
+            @RequestParam(defaultValue = "true") boolean sendWhatsApp) {
         var rendered = invoicePdf.render(id, lang);
-        return exportService.download(rendered.bytes(), com.orthoflow.export.application.dto.ExportFormat.PDF,
-                "facture-" + (rendered.number() == null ? id : rendered.number()));
+        String name = "facture-" + (rendered.number() == null ? id : rendered.number());
+        if (sendWhatsApp) {
+            documentWhatsApp.sendPrintedDocument(
+                    currentUserProvider.requirePracticeId(),
+                    rendered.patientId(),
+                    com.orthoflow.messaging.application.service.DocumentWhatsAppService.DocumentKind.INVOICE,
+                    rendered.number(),
+                    rendered.bytes(),
+                    name + ".pdf",
+                    lang,
+                    currentUserProvider.requireUserId());
+        }
+        return exportService.download(rendered.bytes(), com.orthoflow.export.application.dto.ExportFormat.PDF, name);
     }
 
     /** Issues a draft ("Émettre"): DRAFT becomes SENT. Already issued or paid: unchanged. */

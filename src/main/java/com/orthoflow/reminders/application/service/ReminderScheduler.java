@@ -29,15 +29,17 @@ public class ReminderScheduler {
     private final PracticeZone practiceZone;
     private final MessagingSettingsService settings;
     private final ReminderService reminders;
+    private final WhatsAppAppointmentFlowService flows;
     private final Tenancy tenancy;
 
-    public ReminderScheduler(JdbcTemplate jdbc, PracticeZone practiceZone, MessagingSettingsService settings, ReminderService reminders,
-                             Tenancy tenancy) {
+    public ReminderScheduler(JdbcTemplate jdbc, PracticeZone practiceZone, MessagingSettingsService settings,
+                             ReminderService reminders, WhatsAppAppointmentFlowService flows, Tenancy tenancy) {
         this.tenancy = tenancy;
         this.jdbc = jdbc;
         this.practiceZone = practiceZone;
         this.settings = settings;
         this.reminders = reminders;
+        this.flows = flows;
     }
 
     @Scheduled(cron = "${orthoflow.reminders.cron:0 0 * * * *}")
@@ -52,9 +54,32 @@ public class ReminderScheduler {
         }
     }
 
+    @Scheduled(cron = "${orthoflow.reminders.frequent-cron:0 * * * * *}")
+    public void runFrequent() {
+        List<UUID> practices = jdbc.queryForList("SELECT id FROM practices WHERE active", UUID.class);
+        for (UUID practiceId : practices) {
+            try {
+                runFrequentFor(practiceId, OffsetDateTime.now());
+            } catch (RuntimeException e) {
+                log.error("Frequent appointment WhatsApp checks failed for practice {}", practiceId, e);
+            }
+        }
+    }
+
     /** One clinic's turn; separate from {@link #run()} so a given moment can be tested. */
-    void runFor(UUID practiceId, OffsetDateTime now) {
+    public void runFor(UUID practiceId, OffsetDateTime now) {
         tenancy.runAs(practiceId, () -> queueFor(practiceId, now));
+    }
+
+    /** One clinic's minute-by-minute pre-visit and arrival-time WhatsApp checks. */
+    public void runFrequentFor(UUID practiceId, OffsetDateTime now) {
+        tenancy.runAs(practiceId, () -> {
+            var s = settings.get(practiceId);
+            if (s.appointmentReminders()) {
+                flows.queuePreVisitChecks(practiceId, now);
+                flows.queueArrivalChecks(practiceId, now);
+            }
+        });
     }
 
     private void queueFor(UUID practiceId, OffsetDateTime now) {
@@ -68,6 +93,7 @@ public class ReminderScheduler {
             }
             if (s.instalmentReminders()) {
                 reminders.queueInstalmentReminders(practiceId, today, s.instalmentDaysBefore());
+                reminders.queueInvoiceDueReminders(practiceId, today, s.instalmentDaysBefore());
             }
         }
         if (s.surveyEnabled()) {

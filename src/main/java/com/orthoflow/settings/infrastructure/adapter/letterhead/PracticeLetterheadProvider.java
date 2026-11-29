@@ -28,7 +28,7 @@ public class PracticeLetterheadProvider implements LetterheadProvider {
         PracticeProfile p = profiles.require(practiceId);
         return new Letterhead(p.getName(), p.getLegalName(), p.getIce(), p.getTaxId(), p.getPatente(), p.getRib(),
                 p.getAddress(), p.getCity(), p.getPhone(), p.getEmail(), logo(p),
-                p.getRc(), p.getCnssNumber(), p.getInpe(), p.getWebsite());
+                p.getRc(), p.getCnssNumber(), p.getInpe(), p.getWebsite(), p.getGoogleMapsUrl());
     }
 
     private String logo(PracticeProfile p) {

@@ -15,6 +15,7 @@ import com.orthoflow.consultation.application.service.ConsultationCommitService;
 import com.orthoflow.consultation.application.service.ConsultationDocumentService;
 import com.orthoflow.consultation.application.service.ConsultationLogService;
 import com.orthoflow.consultation.application.service.ConsultationService;
+import com.orthoflow.messaging.application.service.DocumentWhatsAppService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +55,7 @@ public class ConsultationController {
     private final ConsultationAudioService audioService;
     private final CurrentUserProvider currentUserProvider;
     private final ConsultationDocumentService documentService;
+    private final DocumentWhatsAppService documentWhatsApp;
 
     /**
      * The report or the assistant's sheet as a PDF in the shared frame. The report is also kept in
@@ -61,8 +63,22 @@ public class ConsultationController {
      */
     @PostMapping(value = "/documents", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
-    public ResponseEntity<byte[]> document(@Valid @RequestBody ConsultationDocumentRequest request) {
-        var rendered = documentService.render(currentUserProvider.requirePracticeId(), currentUserProvider.requireUserId(), request);
+    public ResponseEntity<byte[]> document(@Valid @RequestBody ConsultationDocumentRequest request,
+                                           @RequestParam(defaultValue = "true") boolean sendWhatsApp) {
+        UUID practiceId = currentUserProvider.requirePracticeId();
+        UUID actorId = currentUserProvider.requireUserId();
+        var rendered = documentService.render(practiceId, actorId, request);
+        if (sendWhatsApp && request.kind() == ConsultationDocumentRequest.Kind.REPORT && rendered.fileId() != null) {
+            documentWhatsApp.sendExistingFile(
+                    practiceId,
+                    request.patientId(),
+                    DocumentWhatsAppService.DocumentKind.MEDICAL_REPORT,
+                    request.title(),
+                    rendered.fileId(),
+                    rendered.bytes(),
+                    request.lang(),
+                    actorId);
+        }
         var headers = ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(rendered.fileName(), StandardCharsets.UTF_8).build().toString());

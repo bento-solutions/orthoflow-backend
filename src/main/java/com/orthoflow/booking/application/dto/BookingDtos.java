@@ -100,7 +100,7 @@ public final class BookingDtos {
     /**
      * Response for an atomic public booking.
      * {@code registrationUrl} is populated ONLY for newly created patients whose form is incomplete
-     * and link generation succeeded — never for existing patients (privacy) and never via GET.
+     * so they can optionally fill it on the website — never for existing patients (privacy) and never via GET.
      */
     @io.swagger.v3.oas.annotations.media.Schema(name = "DirectBookResponse")
     public record DirectBookResponse(

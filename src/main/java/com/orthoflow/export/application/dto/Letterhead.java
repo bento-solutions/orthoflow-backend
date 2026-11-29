@@ -2,6 +2,8 @@ package com.orthoflow.export.application.dto;
 
 import com.orthoflow.common.exception.IncompleteProfileException;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,7 +14,8 @@ import java.util.List;
  */
 public record Letterhead(String name, String legalName, String ice, String taxId, String patente,
                          String rib, String address, String city, String phone, String email,
-                         String logoDataUri, String rc, String cnss, String inpe, String website) {
+                         String logoDataUri, String rc, String cnss, String inpe, String website,
+                         String googleMapsUrl) {
 
     /** The name an empty profile starts with, which is not a clinic's real name. */
     public static final String PLACEHOLDER_NAME = "Cabinet";
@@ -25,12 +28,20 @@ public record Letterhead(String name, String legalName, String ice, String taxId
         PRESCRIPTION
     }
 
+    /** The identity without the Google Maps URL. */
+    public Letterhead(String name, String legalName, String ice, String taxId, String patente,
+                      String rib, String address, String city, String phone, String email,
+                      String logoDataUri, String rc, String cnss, String inpe, String website) {
+        this(name, legalName, ice, taxId, patente, rib, address, city, phone, email, logoDataUri,
+                rc, cnss, inpe, website, null);
+    }
+
     /** The identity without the numbers added for the shared footer, as most tests build it. */
     public Letterhead(String name, String legalName, String ice, String taxId, String patente,
                       String rib, String address, String city, String phone, String email,
                       String logoDataUri) {
         this(name, legalName, ice, taxId, patente, rib, address, city, phone, email, logoDataUri,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static Letterhead blank() {
@@ -75,6 +86,25 @@ public record Letterhead(String name, String legalName, String ice, String taxId
     /** "12 rue des Orangers, Casablanca", or null when the profile has neither. */
     public String addressLine() {
         return join(", ", address, city);
+    }
+
+    /**
+     * Direct Google Maps URL configured on the clinic profile, or a search link built from the
+     * cabinet's address/city (or clinic name + city when no street address is saved), or {@code null}.
+     */
+    public String googleMapsLink() {
+        if (!blank(googleMapsUrl)) {
+            return googleMapsUrl.trim();
+        }
+        String query = !blank(address)
+                ? join(", ", address, city)
+                : (!blank(city) && !blank(name) && !PLACEHOLDER_NAME.equalsIgnoreCase(name.trim()))
+                ? join(", ", name, city)
+                : join(", ", address, city);
+        if (blank(query)) {
+            return null;
+        }
+        return "https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
     }
 
     /** Phone, email and website, each kept whole when the header wraps them. */

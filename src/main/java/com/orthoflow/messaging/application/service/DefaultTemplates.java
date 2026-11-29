@@ -47,6 +47,19 @@ public final class DefaultTemplates {
         };
     }
 
+    /** Formats the clinic Google Maps location snippet appended to booking confirmations. */
+    public static String googleMapSnippet(String language, String mapUrl) {
+        if (mapUrl == null || mapUrl.isBlank()) {
+            return "";
+        }
+        String lang = language == null ? "fr" : language;
+        return switch (lang) {
+            case "ar" -> "\nموقع العيادة على خرائط غوغل: " + mapUrl;
+            case "en" -> "\nGoogle Maps location: " + mapUrl;
+            default -> "\nLocalisation Google Maps : " + mapUrl;
+        };
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<MessagePurpose, Map<String, Text>> loadFromYaml() {
         Map<MessagePurpose, Map<String, Text>> result = new EnumMap<>(MessagePurpose.class);

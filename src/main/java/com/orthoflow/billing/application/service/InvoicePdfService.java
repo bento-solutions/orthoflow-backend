@@ -43,7 +43,7 @@ public class InvoicePdfService {
     private final PdfService pdf;
     private final com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository plans;
 
-    public record Rendered(String number, byte[] bytes) {
+    public record Rendered(String number, java.util.UUID patientId, byte[] bytes) {
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +86,7 @@ public class InvoicePdfService {
         model.put("letterhead", letterheads.forPractice(invoice.getPracticeId()).requireFor(Letterhead.Use.FINANCIAL));
         model.put("labels", labels(lang));
         model.put("invoice", view);
-        return new Rendered(invoice.getInvoiceNumber(), pdf.render("invoice", model, lang));
+        return new Rendered(invoice.getInvoiceNumber(), invoice.getPatientId(), pdf.render("invoice", model, lang));
     }
 
     /** "Paid on receipt", "One payment", "In 5 monthly instalments", or the deadline, as the header shows it. */

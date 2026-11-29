@@ -6,7 +6,6 @@ import com.orthoflow.booking.application.dto.BookingDtos.DirectBookResponse;
 import com.orthoflow.booking.application.dto.BookingDtos.Settings;
 import com.orthoflow.booking.application.service.BookingService;
 import com.orthoflow.booking.application.service.DirectBookingService;
-import com.orthoflow.booking.application.service.RegistrationLinkRetryService;
 import com.orthoflow.booking.infrastructure.BookingProperties;
 import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.ValidationException;
@@ -50,8 +49,6 @@ class DirectBookingIntegrationTest extends SpringDbTest {
     private BookingService booking;
     @Autowired
     private DirectBookingService directBooking;
-    @Autowired
-    private RegistrationLinkRetryService retryService;
     @Autowired
     private BookingProperties properties;
     @Autowired
@@ -142,6 +139,7 @@ class DirectBookingIntegrationTest extends SpringDbTest {
 
         assertThat(res.existingPatient()).isFalse();
         assertThat(res.registrationAlreadyCompleted()).isFalse();
+        assertThat(res.registrationLinkSentByWhatsapp()).isFalse();
         assertThat(res.registrationUrl()).contains("/public/register/");
         assertThat(res.clinicAddress()).contains("12 rue des Tests");
         assertThat(res.doctorName()).isEqualTo("Dr Achraf Ouajid");
@@ -163,7 +161,25 @@ class DirectBookingIntegrationTest extends SpringDbTest {
         assertThat((String) outbox.get("body"))
                 .contains("Salma Benali")
                 .contains("12 rue des Tests")
-                .contains(res.registrationUrl());
+                .contains("https://www.google.com/maps/search/?api=1&query=")
+                .doesNotContain("/public/register/");
+    }
+
+    @Test
+    void configuredPracticeGoogleMapsUrlIsSentInWhatsappConfirmation() {
+        String mapsUrl = "https://maps.app.goo.gl/OrthoflowCabinet123";
+        jdbc.update("UPDATE practices SET google_maps_url = ? WHERE id = ?", mapsUrl, practice);
+
+        DirectBookResponse res = tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
+                new DirectBookRequest(typeId, null, slots.get(0), "Omar El Fassi", "06 99 88 77 66", "+212", null, "fr", true, null, null),
+                null, "127.0.0.1"));
+
+        String body = jdbc.queryForObject(
+                "SELECT body FROM message_outbox WHERE practice_id = ? AND related_id = ?",
+                String.class, practice, res.appointmentId());
+        assertThat(body)
+                .contains(mapsUrl)
+                .doesNotContain("/public/register/");
     }
 
     @Test
@@ -181,7 +197,7 @@ class DirectBookingIntegrationTest extends SpringDbTest {
     }
 
     @Test
-    void existingPatientNeverGetsRegistrationLinkInBrowserResponseButReceivesItViaWhatsapp() {
+    void existingPatientNeverGetsRegistrationLinkInBrowserOrWhatsappConfirmation() {
         UUID existingId = PostgresTestSupport.patient(jdbc, practice, "Youssef", "Tazi", "1990-01-01", "+212633445566", null);
 
         DirectBookResponse res = tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
@@ -191,7 +207,7 @@ class DirectBookingIntegrationTest extends SpringDbTest {
         assertThat(res.existingPatient()).isTrue();
         assertThat(res.registrationAlreadyCompleted()).isFalse();
         assertThat(res.registrationUrl()).isNull();
-        assertThat(res.registrationLinkSentByWhatsapp()).isTrue();
+        assertThat(res.registrationLinkSentByWhatsapp()).isFalse();
 
         UUID linkedPatient = jdbc.queryForObject("SELECT patient_id FROM appointments WHERE id = ?", UUID.class, res.appointmentId());
         assertThat(linkedPatient).isEqualTo(existingId);
@@ -199,7 +215,9 @@ class DirectBookingIntegrationTest extends SpringDbTest {
         String body = jdbc.queryForObject(
                 "SELECT body FROM message_outbox WHERE practice_id = ? AND related_id = ?",
                 String.class, practice, res.appointmentId());
-        assertThat(body).contains("/public/register/");
+        assertThat(body)
+                .contains("https://www.google.com/maps/search/?api=1&query=")
+                .doesNotContain("/public/register/");
     }
 
     @Test
@@ -218,11 +236,13 @@ class DirectBookingIntegrationTest extends SpringDbTest {
         String body = jdbc.queryForObject(
                 "SELECT body FROM message_outbox WHERE practice_id = ? AND related_id = ?",
                 String.class, practice, res.appointmentId());
-        assertThat(body).doesNotContain("/public/register/");
+        assertThat(body)
+                .contains("https://www.google.com/maps/search/?api=1&query=")
+                .doesNotContain("/public/register/");
     }
 
     @Test
-    void registrationLinkFailureStillConfirmsBookingAndQueuesBackgroundRetry() {
+    void registrationLinkFailureStillConfirmsBookingWithGoogleMapsLocation() {
         doThrow(new IllegalStateException("Simulated link failure"))
                 .when(registrationService).issuePersonalRegistrationUrl(eq(practice), org.mockito.ArgumentMatchers.any());
 
@@ -232,19 +252,14 @@ class DirectBookingIntegrationTest extends SpringDbTest {
 
         assertThat(res.appointmentId()).isNotNull();
         assertThat(res.registrationUrl()).isNull();
+        assertThat(res.registrationLinkSentByWhatsapp()).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE id = ?", Integer.class, res.appointmentId())).isOne();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM registration_link_retries WHERE appointment_id = ? AND completed_at IS NULL",
-                Integer.class, res.appointmentId())).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM registration_link_retries WHERE appointment_id = ?",
+                Integer.class, res.appointmentId())).isZero();
 
-        // Recover and run background retry job: link is now generated and queued for WhatsApp.
-        reset(registrationService);
-        int retried = retryService.processPendingRetries();
-        assertThat(retried).isOne();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM registration_link_retries WHERE appointment_id = ? AND completed_at IS NOT NULL",
-                Integer.class, res.appointmentId())).isOne();
         List<String> purposes = jdbc.queryForList(
                 "SELECT purpose FROM message_outbox WHERE related_id = ? ORDER BY created_at",
                 String.class, res.appointmentId());
-        assertThat(purposes).containsExactly("BOOKING_CONFIRMED", "REGISTRATION_INVITE");
+        assertThat(purposes).containsExactly("BOOKING_CONFIRMED");
     }
 }

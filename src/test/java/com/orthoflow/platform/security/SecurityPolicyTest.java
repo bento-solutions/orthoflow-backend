@@ -279,6 +279,8 @@ class SecurityPolicyTest {
                         "recording the patient's yes is the doctor's or the front desk's work", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.GET, "/quotes",
                         "reading devis is open to whoever reads invoices", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.GET, "/patients/" + ID + "/devis/pdf",
+                        "printing a patient quote requires BILLING_READ", ASSISTANT, DOCTOR, ADMIN),
 
                 // ── Practice settings ────────────────────────────────────────
                 Case.restricted(HttpMethod.GET, "/settings/practice",

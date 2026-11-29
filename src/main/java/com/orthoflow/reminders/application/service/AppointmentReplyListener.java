@@ -18,6 +18,7 @@ import com.orthoflow.scheduling.infrastructure.adapter.persistence.AppointmentJp
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ import java.util.regex.Pattern;
  * and flags late/cancelled answers for the clinic staff.
  */
 @Component
+@Order(2)
 @RequiredArgsConstructor
 public class AppointmentReplyListener implements InboundMessageListener {
 

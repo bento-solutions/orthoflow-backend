@@ -278,6 +278,41 @@ public class WaitingRoomLayoutService {
         return layout(practiceId, module.getWaitingRoomId());
     }
 
+    /**
+     * Places a waiting patient in the first unoccupied waiting-room seat if one exists.
+     * Returns true if a seat was assigned, false when the waiting room has no seats or is full.
+     */
+    @Transactional
+    public boolean assignFirstFreeSeat(UUID practiceId, UUID appointmentId, UUID waitingRoomId) {
+        if (assignments.findByPracticeIdAndAppointmentIdAndReleasedAtIsNull(practiceId, appointmentId).isPresent()) {
+            return true;
+        }
+        UUID roomId = waitingRoomId != null ? waitingRoomId
+                : rooms.findByPracticeIdAndActiveTrueOrderByDisplayOrderAscNameAsc(practiceId).stream()
+                        .findFirst().map(WaitingRoom::getId).orElse(null);
+        if (roomId == null) {
+            return false;
+        }
+        List<WaitingRoomFurniture> modules = furniture.findByPracticeIdAndWaitingRoomIdOrderByDisplayOrderAsc(practiceId, roomId);
+        if (modules.isEmpty()) {
+            return false;
+        }
+        Set<UUID> moduleIds = modules.stream().map(WaitingRoomFurniture::getId).collect(Collectors.toSet());
+        Set<String> occupied = assignments.findByPracticeIdAndFurnitureIdInAndReleasedAtIsNull(practiceId, moduleIds)
+                .stream()
+                .map(s -> seatId(s.getFurnitureId(), s.getSeatIndex()))
+                .collect(Collectors.toSet());
+        for (WaitingRoomFurniture module : modules) {
+            for (int seatIndex = 0; seatIndex < module.getSeatCount(); seatIndex++) {
+                if (!occupied.contains(seatId(module.getId(), seatIndex))) {
+                    assign(practiceId, new AssignSeatRequest(appointmentId, module.getId(), seatIndex));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Stands a patient up, leaving them checked in but unseated. */
     @Transactional
     public LayoutResponse release(UUID practiceId, UUID appointmentId) {

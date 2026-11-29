@@ -4,6 +4,7 @@ import com.orthoflow.billing.application.dto.InvoiceResponse;
 import com.orthoflow.common.security.CurrentUserProvider;
 import com.orthoflow.export.application.dto.ExportFormat;
 import com.orthoflow.export.application.service.ExportService;
+import com.orthoflow.messaging.application.service.DocumentWhatsAppService;
 import com.orthoflow.quote.application.QuotePdfService;
 import com.orthoflow.quote.application.QuoteService;
 import com.orthoflow.quote.application.dto.QuoteDtos.*;
@@ -26,6 +27,7 @@ public class QuoteController {
     private final QuotePdfService pdf;
     private final ExportService exports;
     private final CurrentUserProvider currentUser;
+    private final DocumentWhatsAppService documentWhatsApp;
 
     @GetMapping
     public List<View> list(@RequestParam(required = false) UUID patientId) {
@@ -54,11 +56,25 @@ public class QuoteController {
         service.delete(id);
     }
 
-    /** The printed devis, in {@code lang} (fr, en, ar). */
+    /** The printed devis, in {@code lang} (fr, en, ar); sends the PDF link to the patient on WhatsApp when requested. */
     @GetMapping("/{id}/pdf")
-    public ResponseEntity<byte[]> pdf(@PathVariable UUID id, @RequestParam(defaultValue = "fr") String lang) {
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID id,
+                                      @RequestParam(defaultValue = "fr") String lang,
+                                      @RequestParam(defaultValue = "true") boolean sendWhatsApp) {
         var rendered = pdf.render(id, lang);
-        return exports.download(rendered.bytes(), ExportFormat.PDF, "devis-" + (rendered.number() == null ? id : rendered.number()));
+        String filename = "devis-" + (rendered.number() == null ? id : rendered.number());
+        if (sendWhatsApp && rendered.practiceId() != null && rendered.patientId() != null) {
+            documentWhatsApp.sendPrintedDocument(
+                    rendered.practiceId(),
+                    rendered.patientId(),
+                    DocumentWhatsAppService.DocumentKind.DEVIS,
+                    rendered.number() != null ? rendered.number() : "Devis",
+                    rendered.bytes(),
+                    filename + ".pdf",
+                    lang,
+                    currentUser.requireUserId());
+        }
+        return exports.download(rendered.bytes(), ExportFormat.PDF, filename);
     }
 
     /** "Remis": handed over, printed or sent. */

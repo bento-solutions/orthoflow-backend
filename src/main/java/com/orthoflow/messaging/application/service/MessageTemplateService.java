@@ -26,7 +26,12 @@ public class MessageTemplateService {
     private static final Map<String, String> SAMPLE = Map.ofEntries(
             Map.entry("patientName", "Sara Benziane"), Map.entry("date", "12/11/2026"), Map.entry("time", "10:30"),
             Map.entry("clinicName", "Cabinet"), Map.entry("clinicPhone", "+212 5 22 00 00 00"),
-            Map.entry("amount", "1 500,00"), Map.entry("currency", "MAD"), Map.entry("link", "https://…"));
+            Map.entry("clinicAddressPart", ""), Map.entry("registrationSection", ""),
+            Map.entry("clinicMapUrl", "https://maps.google.com/?q=Cabinet"),
+            Map.entry("clinicMapSection", "\nLocalisation Google Maps : https://maps.google.com/?q=Cabinet"),
+            Map.entry("amount", "1 500,00"), Map.entry("currency", "MAD"), Map.entry("link", "https://…"),
+            Map.entry("slotsText", "1) 11:30  2) 12:00"), Map.entry("documentType", "Facture"),
+            Map.entry("documentName", "FA-2026-0001"), Map.entry("invoiceNumber", "FA-2026-0001"));
 
     private final MessageTemplateJpaRepository templates;
 

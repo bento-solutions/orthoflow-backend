@@ -13,6 +13,83 @@ APPOINTMENT_REMINDER:
     subject: "Appointment reminder"
     body: "Hello {{patientName}}, reminder of your appointment on {{date}} at {{time}} at {{clinicName}}.{{clinicAddressPart}} Reply 1 to confirm on time, 2 if running late, or 3 if you cannot come.{{registrationSection}}"
 
+APPOINTMENT_PRE30_CHECK:
+  fr:
+    subject: "Rendez-vous dans 30 minutes"
+    body: "Bonjour {{patientName}}, votre rendez-vous est prévu dans 30 minutes à {{time}} au {{clinicName}}. Prévoyez-vous du retard ? Répondez OUI ou NON."
+  ar:
+    subject: "موعدكم بعد 30 دقيقة"
+    body: "مرحباً {{patientName}}، موعدكم بعد 30 دقيقة على الساعة {{time}} في {{clinicName}}. هل تتوقعون التأخر؟ أجيبوا بـ نعم أو لا."
+  en:
+    subject: "Appointment in 30 minutes"
+    body: "Hello {{patientName}}, your appointment is in 30 minutes at {{time}} at {{clinicName}}. Do you expect to be late? Reply YES or NO."
+
+APPOINTMENT_ARRIVAL_CHECK:
+  fr:
+    subject: "Confirmation d'arrivée"
+    body: "Bonjour {{patientName}}, il est l'heure de votre rendez-vous de {{time}} au {{clinicName}}. Êtes-vous arrivé(e) ? Répondez OUI ou NON."
+  ar:
+    subject: "تأكيد الوصول"
+    body: "مرحباً {{patientName}}، حان وقت موعدكم على الساعة {{time}} في {{clinicName}}. هل وصلتم إلى العيادة؟ أجيبوا بـ نعم أو لا."
+  en:
+    subject: "Arrival check"
+    body: "Hello {{patientName}}, it is time for your {{time}} appointment at {{clinicName}}. Have you arrived? Reply YES or NO."
+
+APPOINTMENT_ASK_IF_LATE:
+  fr:
+    subject: "Retard prévu ?"
+    body: "D'accord {{patientName}}. Allez-vous avoir du retard ? Répondez OUI ou NON."
+  ar:
+    subject: "هل ستتأخرون؟"
+    body: "حسناً {{patientName}}. هل ستتأخرون عن الموعد؟ أجيبوا بـ نعم أو لا."
+  en:
+    subject: "Expecting to be late?"
+    body: "Understood, {{patientName}}. Are you going to be late? Reply YES or NO."
+
+APPOINTMENT_LATE_SUGGEST_TIME:
+  fr:
+    subject: "Nouvel horaire suggéré"
+    body: "Merci de nous avoir prévenus, {{patientName}}. Voici les prochains créneaux disponibles : {{slotsText}}. Répondez par le numéro (ex: 1) pour reporter votre rendez-vous, ou appelez-nous au {{clinicPhone}}."
+  ar:
+    subject: "اقتراح موعد جديد"
+    body: "شكراً لإبلاغنا {{patientName}}. إليكم المواعيد المتاحة القادمة: {{slotsText}}. أجيبوا بالرقم (مثلاً: 1) لتغيير الموعد، أو اتصلوا بنا على {{clinicPhone}}."
+  en:
+    subject: "Suggested new time"
+    body: "Thanks for letting us know, {{patientName}}. Here are the next available times: {{slotsText}}. Reply with the option number (e.g. 1) to reschedule, or call us at {{clinicPhone}}."
+
+APPOINTMENT_LATE_NO_SLOTS:
+  fr:
+    subject: "Retard signalé"
+    body: "Merci de nous avoir prévenus, {{patientName}}. Aucun autre créneau n'est disponible automatiquement pour le moment : merci d'indiquer votre heure d'arrivée estimée ou de nous appeler au {{clinicPhone}}."
+  ar:
+    subject: "تم تسجيل التأخر"
+    body: "شكراً لإبلاغنا {{patientName}}. لا يتوفر موعد بديل تلقائياً حالياً: يرجى إخبارنا بوقت وصولكم المتوقع أو الاتصال بنا على {{clinicPhone}}."
+  en:
+    subject: "Delay noted"
+    body: "Thanks for letting us know, {{patientName}}. No alternative slot is available automatically right now — please tell us your expected arrival time or call us at {{clinicPhone}}."
+
+APPOINTMENT_CONFIRMATION_THANKS:
+  fr:
+    subject: "Merci pour votre confirmation"
+    body: "Merci pour votre confirmation, {{patientName}}. À tout à l'heure à {{time}} au {{clinicName}} !"
+  ar:
+    subject: "شكراً على تأكيدكم"
+    body: "شكراً على تأكيدكم {{patientName}}. نراكم على الساعة {{time}} في {{clinicName}}!"
+  en:
+    subject: "Thank you for your confirmation"
+    body: "Thank you for your confirmation, {{patientName}}. See you at {{time}} at {{clinicName}}!"
+
+APPOINTMENT_ARRIVED_SEATED:
+  fr:
+    subject: "Arrivée enregistrée"
+    body: "Parfait {{patientName}}, vous êtes enregistré(e) à l'accueil. Merci de vous installer en salle d'attente, nous allons vous appeler."
+  ar:
+    subject: "تم تسجيل حضوركم"
+    body: "ممتاز {{patientName}}، تم تسجيل حضوركم في الاستقبال. تفضلوا بالجلوس في قاعة الانتظار وسنناديكم قريباً."
+  en:
+    subject: "Checked in at front desk"
+    body: "Great {{patientName}}, you are checked in and marked as seated on our front desk. Please have a seat in the waiting room; we will call you shortly."
+
 APPOINTMENT_CONFIRMED:
   fr:
     subject: "Rendez-vous confirmé"
@@ -45,6 +122,28 @@ INSTALMENT_REMINDER:
   en:
     subject: "Payment reminder"
     body: "Hello {{patientName}}, a reminder that an instalment of {{amount}} {{currency}} is due on {{date}}. {{clinicName}}"
+
+INVOICE_DUE_REMINDER:
+  fr:
+    subject: "Rappel de paiement"
+    body: "Bonjour {{patientName}}, rappel : la facture {{invoiceNumber}} d'un montant restant dû de {{amount}} {{currency}} arrive à échéance le {{date}}. {{clinicName}}"
+  ar:
+    subject: "تذكير بأداء الفاتورة"
+    body: "مرحباً {{patientName}}، نذكّركم بأن الفاتورة {{invoiceNumber}} بمبلغ متبقٍ قدره {{amount}} {{currency}} مستحقة بتاريخ {{date}}. {{clinicName}}"
+  en:
+    subject: "Payment due reminder"
+    body: "Hello {{patientName}}, reminder that invoice {{invoiceNumber}} with a balance due of {{amount}} {{currency}} is due on {{date}}. {{clinicName}}"
+
+PATIENT_DOCUMENT:
+  fr:
+    subject: "Votre document {{documentType}}"
+    body: "Bonjour {{patientName}}, voici votre {{documentType}} ({{documentName}}) de {{clinicName}} : {{link}}"
+  ar:
+    subject: "مستندكم: {{documentType}}"
+    body: "مرحباً {{patientName}}، إليكم {{documentType}} ({{documentName}}) من {{clinicName}}: {{link}}"
+  en:
+    subject: "Your {{documentType}}"
+    body: "Hello {{patientName}}, here is your {{documentType}} ({{documentName}}) from {{clinicName}}: {{link}}"
 
 RECALL:
   fr:
@@ -82,13 +181,13 @@ BOOKING_RECEIVED:
 BOOKING_CONFIRMED:
   fr:
     subject: "Rendez-vous confirmé"
-    body: "Bonjour {{patientName}}, votre rendez-vous du {{date}} à {{time}} au {{clinicName}}{{clinicAddressPart}} est confirmé.{{registrationSection}}"
+    body: "Bonjour {{patientName}}, votre rendez-vous du {{date}} à {{time}} au {{clinicName}}{{clinicAddressPart}} est confirmé.{{clinicMapSection}}"
   ar:
     subject: "تم تأكيد موعدك"
-    body: "مرحباً {{patientName}}، تم تأكيد موعدكم يوم {{date}} على الساعة {{time}} في {{clinicName}}{{clinicAddressPart}}.{{registrationSection}}"
+    body: "مرحباً {{patientName}}، تم تأكيد موعدكم يوم {{date}} على الساعة {{time}} في {{clinicName}}{{clinicAddressPart}}.{{clinicMapSection}}"
   en:
     subject: "Appointment confirmed"
-    body: "Hello {{patientName}}, your appointment on {{date}} at {{time}} at {{clinicName}}{{clinicAddressPart}} is confirmed.{{registrationSection}}"
+    body: "Hello {{patientName}}, your appointment on {{date}} at {{time}} at {{clinicName}}{{clinicAddressPart}} is confirmed.{{clinicMapSection}}"
 
 BOOKING_DECLINED:
   fr:

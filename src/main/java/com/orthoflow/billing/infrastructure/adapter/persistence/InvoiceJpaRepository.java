@@ -57,6 +57,17 @@ public interface InvoiceJpaRepository extends JpaRepository<Invoice, UUID> {
     @Query("SELECT i.status AS status, COUNT(i) AS count FROM Invoice i GROUP BY i.status")
     List<StatusCount> countGroupedByStatus();
 
+    @Query("""
+            SELECT DISTINCT i FROM Invoice i LEFT JOIN FETCH i.payments
+            WHERE i.practiceId = :practiceId
+              AND i.status IN (com.orthoflow.billing.domain.model.InvoiceStatus.SENT,
+                               com.orthoflow.billing.domain.model.InvoiceStatus.PARTIALLY_PAID)
+              AND i.dueDate IS NOT NULL
+              AND i.dueDate <= :until
+            ORDER BY i.dueDate, i.createdAt
+            """)
+    List<Invoice> findDueInvoices(@Param("practiceId") UUID practiceId, @Param("until") LocalDate until);
+
     /** Projection for {@link #countGroupedByStatus()}. */
     interface StatusCount {
         com.orthoflow.billing.domain.model.InvoiceStatus getStatus();

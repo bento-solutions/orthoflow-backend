@@ -1,5 +1,6 @@
 package com.orthoflow.reminders;
 
+import com.orthoflow.billing.infrastructure.adapter.persistence.InvoiceJpaRepository;
 import com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.application.service.MessageService;
@@ -51,7 +52,7 @@ class ReminderServiceTest {
         messages = mock(MessageService.class);
         registration = mock(RegistrationService.class);
         when(registration.isRegistrationCompleted(any(), any())).thenReturn(true);
-        service = new ReminderService(appointments, mock(PaymentPlanJpaRepository.class), patients, picker, messages,
+        service = new ReminderService(appointments, mock(PaymentPlanJpaRepository.class), mock(InvoiceJpaRepository.class), patients, picker, messages,
                 mock(PublicLinkService.class), registration, id -> ZONE, mock(JdbcTemplate.class));
     }
 

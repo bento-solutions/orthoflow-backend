@@ -10,7 +10,6 @@ import com.orthoflow.export.application.dto.Letterhead;
 import com.orthoflow.export.application.port.LetterheadProvider;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.application.service.ConsentService;
-import com.orthoflow.messaging.application.service.DefaultTemplates;
 import com.orthoflow.messaging.application.service.LandingPageContacts;
 import com.orthoflow.messaging.application.service.MessageService;
 import com.orthoflow.messaging.application.service.PhoneNumbers;
@@ -48,13 +47,13 @@ import java.util.UUID;
  * <ol>
  *   <li>Verify honeypot, CAPTCHA, E.164 phone, and live slot availability under an advisory lock.</li>
  *   <li>Inside one transaction: match/create the patient, then create the appointment atomically.</li>
- *   <li>Retrieve a personal registration link if incomplete (and schedule a background retry on failure
- *       without rolling back the committed booking).</li>
- *   <li>Queue the WhatsApp confirmation asynchronously via the outbox.</li>
+ *   <li>Retrieve an optional personal registration link for new patients so they can fill the form on the website
+ *       without committing or rolling back the booking on link-generation failure.</li>
+ *   <li>Queue the WhatsApp confirmation asynchronously via the outbox with the clinic's Google Maps location.</li>
  * </ol>
  *
  * <p>Privacy: for existing patients matched by phone, the registration link is NEVER returned
- * to the browser; it is sent only to that patient's WhatsApp number. Registration links are never logged.
+ * to the browser. Registration links are never logged or sent in the confirmation WhatsApp message.
  */
 @Service
 @RequiredArgsConstructor
@@ -85,7 +84,6 @@ public class DirectBookingService {
     private final AppointmentService appointmentService;
     private final PatientRegistrar patientRegistrar;
     private final RegistrationService registrationService;
-    private final RegistrationLinkRetryService retryService;
     private final ConsentService consent;
     private final MessageService messages;
     private final LandingPageContacts landingPageContacts;
@@ -143,23 +141,20 @@ public class DirectBookingService {
             throw new IllegalStateException("Booking transaction produced no result");
         }
 
-        // Step (c): Retrieve personal registration link only after patient + appointment commit.
+        // Step (c): Retrieve optional personal registration link for new patients to fill on the website.
         boolean alreadyCompleted = registrationService.isRegistrationCompleted(core.practiceId(), core.patientId());
-        String personalRegistrationUrl = null;
-        if (!alreadyCompleted) {
+        String responseRegistrationUrl = null;
+        if (!core.existingPatient() && !alreadyCompleted) {
             try {
-                personalRegistrationUrl = registrationService.issuePersonalRegistrationUrl(core.practiceId(), core.patientId());
+                responseRegistrationUrl = registrationService.issuePersonalRegistrationUrl(core.practiceId(), core.patientId());
             } catch (RuntimeException ex) {
-                log.warn("Failed to issue registration link for appointment {}: {}", core.appointment().getId(), ex.getMessage());
-                retryService.scheduleRetry(core.practiceId(), core.patientId(), core.appointment().getId(), e164, lang);
+                log.warn("Failed to issue optional website registration link for appointment {}: {}",
+                        core.appointment().getId(), ex.getMessage());
             }
         }
 
-        // Step (d): Queue WhatsApp confirmation asynchronously via outbox (never block the HTTP response).
+        // Step (d): Queue WhatsApp confirmation asynchronously via outbox with clinic Google Maps location.
         var localStart = request.startsAt().atZoneSameInstant(core.zone());
-        String registrationSection = (!alreadyCompleted && personalRegistrationUrl != null)
-                ? DefaultTemplates.registrationSnippet(lang, personalRegistrationUrl)
-                : "";
         messages.enqueue(OutgoingMessage.builder()
                 .practiceId(core.practiceId())
                 .channel(MessageChannel.WHATSAPP)
@@ -169,8 +164,7 @@ public class DirectBookingService {
                 .language(lang)
                 .variables(Map.of(
                         "date", DAY.format(localStart),
-                        "time", TIME.format(localStart),
-                        "registrationSection", registrationSection))
+                        "time", TIME.format(localStart)))
                 .relatedType("APPOINTMENT")
                 .relatedId(core.appointment().getId())
                 .dedupeKey("booking-confirm:" + core.appointment().getId())
@@ -178,8 +172,6 @@ public class DirectBookingService {
                 .build());
         liveEvents.publish(core.practiceId(), "appointment", core.appointment().getId());
 
-        // Privacy: never expose an existing patient's registration link to the browser.
-        String responseRegistrationUrl = (!core.existingPatient() && !alreadyCompleted) ? personalRegistrationUrl : null;
         Letterhead letterhead = letterheadProvider.forPractice(core.practiceId());
         return new DirectBookResponse(
                 reference(core.appointment().getId()),
@@ -193,7 +185,7 @@ public class DirectBookingService {
                 responseRegistrationUrl,
                 alreadyCompleted,
                 core.existingPatient(),
-                !alreadyCompleted);
+                false);
     }
 
     private BookedCore commitPatientAndAppointment(UUID practiceId, UUID requestedPractitionerId, String requestedDoctorName,

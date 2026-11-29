@@ -33,7 +33,10 @@ public class QuotePdfService {
     private final LetterheadProvider letterheads;
     private final PdfService pdf;
 
-    public record Rendered(String number, byte[] bytes) {
+    public record Rendered(String number, byte[] bytes, UUID practiceId, UUID patientId) {
+        public Rendered(String number, byte[] bytes) {
+            this(number, bytes, null, null);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -73,7 +76,8 @@ public class QuotePdfService {
         model.put("letterhead", letterheads.forPractice(quote.getPracticeId()).requireFor(Letterhead.Use.FINANCIAL));
         model.put("labels", labels(lang, day(quote.getValidUntil())));
         model.put("quote", view);
-        return new Rendered(quote.getQuoteNumber(), pdf.render("quote", model, lang));
+        return new Rendered(quote.getQuoteNumber(), pdf.render("quote", model, lang),
+                quote.getPracticeId(), quote.getPatientId());
     }
 
     private static Map<String, Object> line(QuoteLine line) {

@@ -199,6 +199,7 @@ public class SecurityConfig {
             // Devis: written by the doctor or the front desk, like invoices.
             .requestMatchers(HttpMethod.GET, "/quotes", "/quotes/**").hasAuthority(Permission.BILLING_READ.name())
             .requestMatchers("/quotes", "/quotes/**").hasAuthority(Permission.BILLING_WRITE.name())
+            .requestMatchers(HttpMethod.GET, "/patients/*/devis/pdf").hasAuthority(Permission.BILLING_READ.name())
             .requestMatchers(HttpMethod.POST, "/patients/*/receipts", "/patients/*/credit/apply", "/patients/*/payment-plans")
                     .hasAuthority(Permission.BILLING_WRITE.name())
             .requestMatchers(HttpMethod.GET, "/patients/*/account", "/patients/*/payment-plans", "/payment-plans/*")

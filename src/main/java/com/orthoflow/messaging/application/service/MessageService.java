@@ -74,7 +74,7 @@ public class MessageService {
                 throw new ValidationException("No " + request.getChannel() + " template for " + request.getPurpose()
                         + " in '" + language + "'");
             }
-            Map<String, String> variables = variablesFor(request, patient);
+            Map<String, String> variables = variablesFor(request, patient, language);
             subject = TemplateRenderer.render(text.get().subject(), variables);
             body = TemplateRenderer.render(text.get().body(), variables);
         }
@@ -90,6 +90,7 @@ public class MessageService {
                 .body(body)
                 .relatedType(request.getRelatedType())
                 .relatedId(request.getRelatedId())
+                .attachmentFileId(request.getAttachmentFileId())
                 .dedupeKey(request.getDedupeKey())
                 .scheduledFor(request.getScheduledFor())
                 .createdBy(request.getCreatedBy())
@@ -128,6 +129,7 @@ public class MessageService {
                 .body(request.getBody())
                 .relatedType(request.getRelatedType())
                 .relatedId(request.getRelatedId())
+                .attachmentFileId(request.getAttachmentFileId())
                 .dedupeKey(request.getDedupeKey())
                 .sentAt(now)
                 .createdBy(request.getCreatedBy())
@@ -136,7 +138,7 @@ public class MessageService {
         return saved;
     }
 
-    private Map<String, String> variablesFor(OutgoingMessage request, PatientSummary patient) {
+    private Map<String, String> variablesFor(OutgoingMessage request, PatientSummary patient, String language) {
         Map<String, String> variables = new HashMap<>();
         Letterhead clinic = letterheadProvider.forPractice(request.getPracticeId());
         variables.put("clinicName", clinic.name());
@@ -144,6 +146,9 @@ public class MessageService {
         String addressLine = clinic.addressLine();
         variables.put("clinicAddress", addressLine == null ? "" : addressLine);
         variables.put("clinicAddressPart", addressLine == null ? "" : " (" + addressLine + ")");
+        String mapUrl = clinic.googleMapsLink();
+        variables.put("clinicMapUrl", mapUrl == null ? "" : mapUrl);
+        variables.put("clinicMapSection", mapUrl == null ? "" : DefaultTemplates.googleMapSnippet(language, mapUrl));
         variables.put("registrationSection", "");
         if (patient != null) {
             variables.put("patientName", patient.fullName());

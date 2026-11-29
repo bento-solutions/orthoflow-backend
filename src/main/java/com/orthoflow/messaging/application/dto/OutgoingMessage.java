@@ -30,6 +30,7 @@ public class OutgoingMessage {
     private final String body;
     private final String relatedType;
     private final UUID relatedId;
+    private final UUID attachmentFileId;
     /** A second enqueue with the same key is a no-op: how a daily reminder run stays idempotent. */
     private final String dedupeKey;
     private final OffsetDateTime scheduledFor;

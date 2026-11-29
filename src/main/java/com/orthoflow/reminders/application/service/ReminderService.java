@@ -1,6 +1,9 @@
 package com.orthoflow.reminders.application.service;
 
+import com.orthoflow.billing.domain.model.Invoice;
+import com.orthoflow.billing.domain.model.Payment;
 import com.orthoflow.billing.domain.model.PaymentPlanInstalment;
+import com.orthoflow.billing.infrastructure.adapter.persistence.InvoiceJpaRepository;
 import com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository;
 import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.export.infrastructure.Cells;
@@ -25,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -50,6 +54,7 @@ public class ReminderService {
 
     private final AppointmentJpaRepository appointments;
     private final PaymentPlanJpaRepository plans;
+    private final InvoiceJpaRepository invoices;
     private final PatientLookup patientLookup;
     private final ChannelPicker channelPicker;
     private final MessageService messages;
@@ -123,6 +128,56 @@ public class ReminderService {
                     .patientId(p.id()).language(p.preferredLanguage())
                     .variables(Map.of("date", DAY.format(i.getDueDate()), "amount", Cells.money(i.remaining()), "currency", "MAD"))
                     .relatedType("INSTALMENT").relatedId(i.getId()).dedupeKey(key).build());
+            queued++;
+        }
+        return queued;
+    }
+
+    /** Reminder for every unpaid issued invoice whose due date falls on or before {@code today + daysBefore}. */
+    @Transactional
+    public int queueInvoiceDueReminders(UUID practiceId, LocalDate today, int daysBefore) {
+        LocalDate target = today.plusDays(daysBefore);
+        LocalDate earliest = today.minusDays(7);
+        List<Invoice> due = invoices.findDueInvoices(practiceId, target).stream()
+                .filter(inv -> !inv.getDueDate().isBefore(earliest))
+                .toList();
+        if (due.isEmpty()) {
+            return 0;
+        }
+        Map<UUID, PatientSummary> patients = patientLookup.findSummaries(
+                due.stream().map(Invoice::getPatientId).distinct().toList());
+        int queued = 0;
+        for (Invoice inv : due) {
+            BigDecimal paid = inv.getPayments().stream()
+                    .map(Payment::getAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal remaining = (inv.getTotal() == null ? BigDecimal.ZERO : inv.getTotal()).subtract(paid);
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            PatientSummary p = patients.get(inv.getPatientId());
+            Optional<MessageChannel> channel = p == null ? Optional.empty() : channelPicker.pick(p);
+            String key = "invoice-due:" + inv.getId() + ":" + inv.getDueDate();
+            if (channel.isEmpty() || messages.alreadyQueued(key)) {
+                continue;
+            }
+            String currency = inv.getCurrency() == null || inv.getCurrency().isBlank() ? "MAD" : inv.getCurrency();
+            messages.enqueue(OutgoingMessage.builder()
+                    .practiceId(practiceId)
+                    .channel(channel.get())
+                    .purpose(MessagePurpose.INVOICE_DUE_REMINDER)
+                    .patientId(p.id())
+                    .language(p.preferredLanguage())
+                    .variables(Map.of(
+                            "invoiceNumber", inv.getInvoiceNumber() == null ? "" : inv.getInvoiceNumber(),
+                            "date", DAY.format(inv.getDueDate()),
+                            "amount", Cells.money(remaining),
+                            "currency", currency))
+                    .relatedType("INVOICE")
+                    .relatedId(inv.getId())
+                    .dedupeKey(key)
+                    .build());
             queued++;
         }
         return queued;

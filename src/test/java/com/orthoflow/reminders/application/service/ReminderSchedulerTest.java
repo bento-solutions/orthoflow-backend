@@ -21,18 +21,20 @@ class ReminderSchedulerTest {
     private final UUID practice = UUID.randomUUID();
     private MessagingSettingsService settings;
     private ReminderService reminders;
+    private WhatsAppAppointmentFlowService flows;
     private ReminderScheduler scheduler;
 
     @BeforeEach
     void setUp() {
         settings = mock(MessagingSettingsService.class);
         reminders = mock(ReminderService.class);
+        flows = mock(WhatsAppAppointmentFlowService.class);
         Tenancy tenancy = mock(Tenancy.class);
         doAnswer(call -> {
             ((Runnable) call.getArgument(1)).run();
             return null;
         }).when(tenancy).runAs(any(), any());
-        scheduler = new ReminderScheduler(mock(JdbcTemplate.class), id -> ZONE, settings, reminders, tenancy);
+        scheduler = new ReminderScheduler(mock(JdbcTemplate.class), id -> ZONE, settings, reminders, flows, tenancy);
     }
 
     private void clinicSends(int hour, int daysBefore) {

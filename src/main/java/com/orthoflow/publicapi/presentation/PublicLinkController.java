@@ -36,6 +36,7 @@ public class PublicLinkController {
             case BOOKING -> "book";
             case REGISTRATION -> "register";
             case SURVEY -> "survey";
+            case DOCUMENT -> "document";
         };
         return frontendUrl + "/public/" + segment + "/" + token;
     }

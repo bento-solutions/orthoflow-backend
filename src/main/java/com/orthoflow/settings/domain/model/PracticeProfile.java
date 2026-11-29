@@ -61,6 +61,9 @@ public class PracticeProfile {
 
     private String website;
 
+    @Column(name = "google_maps_url", length = 500)
+    private String googleMapsUrl;
+
     @Column(name = "logo_file_id")
     private UUID logoFileId;
 
