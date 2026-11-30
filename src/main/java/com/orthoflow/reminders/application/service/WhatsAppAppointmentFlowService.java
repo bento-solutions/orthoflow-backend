@@ -3,6 +3,7 @@ package com.orthoflow.reminders.application.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.orthoflow.auth.domain.model.Permission;
+import com.orthoflow.booking.infrastructure.BookingProperties;
 import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.application.service.ConsentService;
@@ -84,6 +85,7 @@ public class WhatsAppAppointmentFlowService {
     private final PracticeZone practiceZone;
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    private final BookingProperties bookingProperties;
 
     /**
      * Queues the 30-minute pre-visit WhatsApp prompt for visits starting in 25 to 31 minutes.
@@ -298,8 +300,8 @@ public class WhatsAppAppointmentFlowService {
         return true;
     }
 
-    private void markLateAndSuggestSlots(UUID practiceId, PatientSummary patient, String phoneDigits, String lang,
-                                         ZoneId zone, OffsetDateTime now, Appointment a, String body, String alertTitle) {
+    public void markLateAndSuggestSlots(UUID practiceId, PatientSummary patient, String phoneDigits, String lang,
+                                        ZoneId zone, OffsetDateTime now, Appointment a, String body, String alertTitle) {
         AppointmentRequest change = new AppointmentRequest();
         change.setStatus(AppointmentStatus.LATE);
         appointmentService.updateAppointment(a.getId(), change);
@@ -371,15 +373,20 @@ public class WhatsAppAppointmentFlowService {
     }
 
     private String formatSlots(List<OffsetDateTime> slots, LocalDate today, ZoneId zone, String lang) {
+        String botPhone = bookingProperties != null ? bookingProperties.getBaileysPhoneNumber() : null;
+        String digits = (botPhone != null) ? botPhone.replaceAll("[^0-9]", "") : "";
+        String waPrefix = digits.isBlank() ? "https://wa.me/?text=" : ("https://wa.me/" + digits + "?text=");
+
         List<String> parts = new ArrayList<>(slots.size());
         for (int i = 0; i < slots.size(); i++) {
             var local = slots.get(i).atZoneSameInstant(zone);
             String label = local.toLocalDate().equals(today)
                     ? TIME.format(local)
                     : SHORT_DAY.format(local) + " " + TIME.format(local);
-            parts.add((i + 1) + ") " + label);
+            int slotNum = i + 1;
+            parts.add(slotNum + ") " + label + " 👉 " + waPrefix + slotNum);
         }
-        return String.join(" | ", parts);
+        return String.join("\n", parts);
     }
 
     private void sendReply(UUID practiceId, PatientSummary patient, String phoneDigits, String lang,

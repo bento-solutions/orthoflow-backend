@@ -84,4 +84,24 @@ class PatientTreatmentServiceCreateTest {
         assertThat(saved.isStockMovementsGenerated()).isFalse();
         verify(ledger, never()).consume(any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    void generalTreatmentAppliesToAllTeethByDefault() {
+        when(patients.exists(patientId)).thenReturn(true);
+        when(treatments.save(any(PatientTreatment.class))).thenAnswer(call -> call.getArgument(0));
+
+        UUID genTreatmentId = UUID.randomUUID();
+        when(catalogue.findById(genTreatmentId)).thenReturn(Optional.of(Treatment.builder()
+                .name("Détartrage")
+                .type(Treatment.TreatmentType.GENERAL)
+                .build()));
+
+        PatientTreatmentRequest req = new PatientTreatmentRequest();
+        req.setTreatmentId(genTreatmentId);
+        req.setTeeth(null);
+        req.setStatus(PatientTreatmentStatus.PLANNED);
+
+        PatientTreatment saved = service.createPatientTreatment(patientId, req, UUID.randomUUID());
+        assertThat(saved.getTeeth()).isEqualTo("ALL");
+    }
 }

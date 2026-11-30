@@ -20,7 +20,8 @@ public record TreatmentResponse(
         boolean active,
         String actCode,
         BigDecimal actCoefficient,
-        List<TreatmentSurfacePriceDto> surfacePrices
+        List<TreatmentSurfacePriceDto> surfacePrices,
+        String type
 ) {
     public static TreatmentResponse from(Treatment t) {
         if (t == null) return null;
@@ -36,7 +37,8 @@ public record TreatmentResponse(
                 t.getSurfacePrices() == null ? List.of() :
                         t.getSurfacePrices().stream()
                                 .sorted(java.util.Comparator.comparingInt(p -> p.getSurfaceCount()))
-                                .map(TreatmentSurfacePriceDto::from).collect(Collectors.toList())
+                                .map(TreatmentSurfacePriceDto::from).collect(Collectors.toList()),
+                t.getType() != null ? t.getType().name() : "SPECIFIC"
         );
     }
 
@@ -47,6 +49,7 @@ public record TreatmentResponse(
     public static TreatmentResponse shallow(Treatment t) {
         if (t == null) return null;
         return new TreatmentResponse(t.getId(), t.getCode(), t.getName(), t.getBasePrice(), List.of(), t.getCreatedAt(),
-                t.getCategory(), t.getDurationMinutes(), t.isActive(), t.getActCode(), t.getActCoefficient(), List.of());
+                t.getCategory(), t.getDurationMinutes(), t.isActive(), t.getActCode(), t.getActCoefficient(), List.of(),
+                t.getType() != null ? t.getType().name() : "SPECIFIC");
     }
 }

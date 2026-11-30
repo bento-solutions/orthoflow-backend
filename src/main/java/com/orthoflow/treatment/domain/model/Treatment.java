@@ -45,6 +45,16 @@ public class Treatment {
     @Builder.Default
     private boolean active = true;
 
+    public enum TreatmentType {
+        GENERAL,
+        SPECIFIC
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false)
+    @Builder.Default
+    private TreatmentType type = TreatmentType.SPECIFIC;
+
     private String category;
 
     @Column(name = "duration_minutes")

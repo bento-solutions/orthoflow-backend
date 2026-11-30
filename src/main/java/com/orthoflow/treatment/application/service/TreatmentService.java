@@ -63,6 +63,7 @@ public class TreatmentService {
         treatment.setDescription(request.getDescription());
         treatment.setBasePrice(request.getBasePrice());
         treatment.setActive(request.isActive());
+        treatment.setType(request.getType() != null ? request.getType() : Treatment.TreatmentType.SPECIFIC);
         treatment.setCategory(request.getCategory());
         treatment.setDurationMinutes(request.getDurationMinutes());
         applyInsurerAct(treatment, request);

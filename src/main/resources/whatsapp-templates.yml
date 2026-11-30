@@ -5,13 +5,13 @@
 APPOINTMENT_REMINDER:
   fr:
     subject: "Rappel de rendez-vous"
-    body: "Bonjour {{patientName}}, rappel de votre rendez-vous le {{date}} à {{time}} au {{clinicName}}.{{clinicAddressPart}} Répondez : 1 pour confirmer à l'heure, 2 si vous aurez du retard, ou 3 si vous ne pouvez pas venir.{{registrationSection}}"
+    body: "Bonjour {{patientName}}, rappel de votre rendez-vous le {{date}} à {{time}} au {{clinicName}}.{{clinicAddressPart}}\n\nChoisissez une option :\n{{confirmOption}}\n{{delayOption}}\n{{cancelOption}}{{registrationSection}}"
   ar:
     subject: "تذكير بموعدك"
-    body: "مرحباً {{patientName}}، نذكّركم بموعدكم يوم {{date}} على الساعة {{time}} في {{clinicName}}.{{clinicAddressPart}} أجيبوا بـ: 1 للتأكيد في الوقت، 2 للتأكيد مع تأخر بسيط، أو 3 إذا تعذّر عليكم الحضور.{{registrationSection}}"
+    body: "مرحباً {{patientName}}، نذكّركم بموعدكم يوم {{date}} على الساعة {{time}} في {{clinicName}}.{{clinicAddressPart}}\n\nيرجى اختيار أحد الخيارات:\n{{confirmOption}}\n{{delayOption}}\n{{cancelOption}}{{registrationSection}}"
   en:
     subject: "Appointment reminder"
-    body: "Hello {{patientName}}, reminder of your appointment on {{date}} at {{time}} at {{clinicName}}.{{clinicAddressPart}} Reply 1 to confirm on time, 2 if running late, or 3 if you cannot come.{{registrationSection}}"
+    body: "Hello {{patientName}}, reminder of your appointment on {{date}} at {{time}} at {{clinicName}}.{{clinicAddressPart}}\n\nPlease choose an option:\n{{confirmOption}}\n{{delayOption}}\n{{cancelOption}}{{registrationSection}}"
 
 APPOINTMENT_PRE30_CHECK:
   fr:
@@ -49,13 +49,13 @@ APPOINTMENT_ASK_IF_LATE:
 APPOINTMENT_LATE_SUGGEST_TIME:
   fr:
     subject: "Nouvel horaire suggéré"
-    body: "Merci de nous avoir prévenus, {{patientName}}. Voici les prochains créneaux disponibles : {{slotsText}}. Répondez par le numéro (ex: 1) pour reporter votre rendez-vous, ou appelez-nous au {{clinicPhone}}."
+    body: "Merci de nous avoir prévenus, {{patientName}}. Cliquez sur le créneau souhaité pour reporter votre rendez-vous :\n\n{{slotsText}}\n\nOu appelez-nous au {{clinicPhone}}."
   ar:
     subject: "اقتراح موعد جديد"
-    body: "شكراً لإبلاغنا {{patientName}}. إليكم المواعيد المتاحة القادمة: {{slotsText}}. أجيبوا بالرقم (مثلاً: 1) لتغيير الموعد، أو اتصلوا بنا على {{clinicPhone}}."
+    body: "شكراً لإبلاغنا {{patientName}}. اضغطوا على الموعد المناسب لاختياره مباشرة:\n\n{{slotsText}}\n\nأو اتصلوا بنا على {{clinicPhone}}."
   en:
     subject: "Suggested new time"
-    body: "Thanks for letting us know, {{patientName}}. Here are the next available times: {{slotsText}}. Reply with the option number (e.g. 1) to reschedule, or call us at {{clinicPhone}}."
+    body: "Thanks for letting us know, {{patientName}}. Tap your preferred slot below to reschedule:\n\n{{slotsText}}\n\nOr call us at {{clinicPhone}}."
 
 APPOINTMENT_LATE_NO_SLOTS:
   fr:

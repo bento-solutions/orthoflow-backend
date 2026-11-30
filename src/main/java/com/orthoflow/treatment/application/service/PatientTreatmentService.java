@@ -84,10 +84,15 @@ public class PatientTreatmentService {
         Treatment treatment = treatmentRepository.findById(request.getTreatmentId())
                 .orElseThrow(() -> new NotFoundException("Treatment not found: " + request.getTreatmentId()));
 
+        String teeth = request.getTeeth();
+        if (treatment.getType() == Treatment.TreatmentType.GENERAL && (teeth == null || teeth.isBlank())) {
+            teeth = "ALL";
+        }
+
         PatientTreatment pt = PatientTreatment.builder()
                 .patientId(patientId)
                 .treatment(treatment)
-                .teeth(request.getTeeth())
+                .teeth(teeth != null && !teeth.isBlank() ? teeth : "ALL")
                 .status(request.getStatus())
                 .progress(request.getProgress())
                 .notes(request.getNotes())

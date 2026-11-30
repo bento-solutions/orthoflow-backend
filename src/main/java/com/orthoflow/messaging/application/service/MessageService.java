@@ -1,5 +1,6 @@
 package com.orthoflow.messaging.application.service;
 
+import com.orthoflow.booking.infrastructure.BookingProperties;
 import com.orthoflow.common.events.LiveEventPublisher;
 import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.NotFoundException;
@@ -40,6 +41,7 @@ public class MessageService {
     private final PatientLookup patientLookup;
     private final LetterheadProvider letterheadProvider;
     private final LiveEventPublisher liveEvents;
+    private final BookingProperties bookingProperties;
 
     /**
      * Queues a message and returns it. An enqueue whose {@code dedupeKey} was
@@ -150,6 +152,35 @@ public class MessageService {
         variables.put("clinicMapUrl", mapUrl == null ? "" : mapUrl);
         variables.put("clinicMapSection", mapUrl == null ? "" : DefaultTemplates.googleMapSnippet(language, mapUrl));
         variables.put("registrationSection", "");
+
+        String botPhone = "";
+        if (bookingProperties != null && bookingProperties.getBaileysPhoneNumber() != null && !bookingProperties.getBaileysPhoneNumber().isBlank()) {
+            botPhone = bookingProperties.getBaileysPhoneNumber();
+        } else if (clinic.phone() != null) {
+            botPhone = clinic.phone();
+        }
+        String digits = botPhone.replaceAll("[^0-9]", "");
+        String waPrefix = digits.isBlank() ? "https://wa.me/?text=" : ("https://wa.me/" + digits + "?text=");
+
+        variables.put("confirmUrl", waPrefix + "1");
+        variables.put("delayUrl", waPrefix + "2");
+        variables.put("cancelUrl", waPrefix + "3");
+
+        String lang = language == null ? "fr" : language;
+        if ("ar".equals(lang)) {
+            variables.put("confirmOption", "1️⃣ تأكيد في الوقت : " + waPrefix + "1");
+            variables.put("delayOption", "2️⃣ تأخير أو تأجيل : " + waPrefix + "2");
+            variables.put("cancelOption", "3️⃣ تعذر الحضور / إلغاء : " + waPrefix + "3");
+        } else if ("en".equals(lang)) {
+            variables.put("confirmOption", "1️⃣ Confirm on time : " + waPrefix + "1");
+            variables.put("delayOption", "2️⃣ Delay / Reschedule : " + waPrefix + "2");
+            variables.put("cancelOption", "3️⃣ Cannot come / Cancel : " + waPrefix + "3");
+        } else {
+            variables.put("confirmOption", "1️⃣ Confirmer à l'heure : " + waPrefix + "1");
+            variables.put("delayOption", "2️⃣ Retard / Décaler : " + waPrefix + "2");
+            variables.put("cancelOption", "3️⃣ Annuler : " + waPrefix + "3");
+        }
+
         if (patient != null) {
             variables.put("patientName", patient.fullName());
             variables.put("firstName", patient.firstName());

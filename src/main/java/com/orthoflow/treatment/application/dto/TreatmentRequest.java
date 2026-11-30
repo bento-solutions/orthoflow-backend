@@ -1,5 +1,6 @@
 package com.orthoflow.treatment.application.dto;
 
+import com.orthoflow.treatment.domain.model.Treatment.TreatmentType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,6 +35,8 @@ public class TreatmentRequest {
     private BigDecimal basePrice;
 
     private boolean active = true;
+
+    private TreatmentType type = TreatmentType.SPECIFIC;
 
     private String category;
 

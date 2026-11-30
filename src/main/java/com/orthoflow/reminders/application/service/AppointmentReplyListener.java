@@ -67,6 +67,7 @@ public class AppointmentReplyListener implements InboundMessageListener {
     private final MessageService messages;
     private final StaffNotifier notifier;
     private final PracticeZone practiceZone;
+    private final WhatsAppAppointmentFlowService flowService;
 
     @Override
     @Transactional
@@ -114,7 +115,11 @@ public class AppointmentReplyListener implements InboundMessageListener {
         Map<String, String> when = Map.of(
                 "date", DAY.format(a.getDateTime().atZoneSameInstant(zone)),
                 "time", TIME.format(a.getDateTime().atZoneSameInstant(zone)));
-        if (patient != null) {
+        if (choice == ReplyChoice.CONFIRMED_LATE) {
+            String lang = patient == null || patient.preferredLanguage() == null ? "fr" : patient.preferredLanguage();
+            flowService.markLateAndSuggestSlots(practiceId, patient, phoneDigits, lang, zone, OffsetDateTime.now(), a, body,
+                    "Patient a signalé du retard (créneaux de report proposés)");
+        } else if (patient != null) {
             messages.enqueue(OutgoingMessage.builder()
                     .practiceId(practiceId)
                     .channel(MessageChannel.WHATSAPP)
