@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# OrthoFlow "parity" deploy: feature/denteam-parity, beside production.
-# Runs on every push to feature/denteam-parity (.github/workflows/deploy-parity.yml in
-# either repo), or by hand on the VPS from the parity checkout:
+# OrthoFlow "parity" deploy (orthoflow.bento212.com), beside production. Since
+# 3 Dec 2026 it shows the new-design branch.
 #
-#   cd /srv/bento/apps/orthoflow-parity && ./deploy-parity.sh
+# Two modes:
+#   - Prebuilt (what CI does on every push to new-design, in either repo): the
+#     GitHub runner builds both images, streams them in with `docker load`, puts
+#     both checkouts on the commits it built and runs
+#       PARITY_PREBUILT_TAG=<backend-sha>-<frontend-sha> ./deploy-parity.sh
+#     Nothing is fetched or built here: this VPS (1 vCPU, 4 GB, shared with
+#     production and the CRM) cannot build Maven and Angular without starving them.
+#   - By hand, building on the box (slow, avoid at busy hours):
+#       cd /srv/bento/apps/orthoflow-parity && ./deploy-parity.sh
 #
 # Layout mirrors production (see docker-compose.parity.yml for what is kept
 # apart): this checkout is the backend repo, with the frontend repo cloned into
@@ -54,19 +61,29 @@ sync_repo() {
   git_pub -C "$dir" merge --ff-only --quiet "origin/$branch"
   echo "$dir: $branch @ $(git -C "$dir" rev-parse --short=12 HEAD)"
 }
-sync_repo .
-sync_repo frontend
+if [ -n "${PARITY_PREBUILT_TAG:-}" ]; then
+  PARITY_TAG="$PARITY_PREBUILT_TAG"
+  export PARITY_TAG
+  for image in "orthoflow-parity-backend:$PARITY_TAG" "orthoflow-parity-front:$PARITY_TAG"; do
+    docker image inspect "$image" >/dev/null 2>&1 || { echo "ERROR: $image is not loaded on this host" >&2; exit 2; }
+  done
+  echo "Using prebuilt $PROJECT images, tag $PARITY_TAG"
+  dc up -d --no-build
+else
+  sync_repo .
+  sync_repo frontend
 
-PARITY_TAG="$(git rev-parse --short=12 HEAD)-$(git -C frontend rev-parse --short=12 HEAD)"
-export PARITY_TAG
-echo "Building $PROJECT images, tag $PARITY_TAG"
+  PARITY_TAG="$(git rev-parse --short=12 HEAD)-$(git -C frontend rev-parse --short=12 HEAD)"
+  export PARITY_TAG
+  echo "Building $PROJECT images, tag $PARITY_TAG"
 
-# One at a time: Maven and the Angular build together would spike memory on a
-# host that also serves production and the CRM.
-dc build backend
-dc build front
+  # One at a time: Maven and the Angular build together would spike memory on a
+  # host that also serves production and the CRM.
+  dc build backend
+  dc build front
 
-dc up -d
+  dc up -d
+fi
 
 wait_healthy() {
   local service="$1" container status="" i

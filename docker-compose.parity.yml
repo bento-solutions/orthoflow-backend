@@ -1,4 +1,4 @@
-# OrthoFlow "parity" environment: the feature/denteam-parity branch, run
+# OrthoFlow "parity" environment: the new-design branch (feature/denteam-parity before 3 Dec 2026), run
 # BESIDE production and never instead of it.
 #
 #   frontend  ->  https://orthoflow.bento212.com
@@ -23,8 +23,9 @@
 #   - Project name: it prefixes the volumes, so a project called `ortho` would
 #     mount production's database.
 #
-# No CI deploys this branch (deploy.yml fires on main only), so deploy-parity.sh
-# fetches both repos and builds the images on the box. Same .env variables as
+# CI (.github/workflows/deploy-parity.yml, on push to new-design) builds both
+# images on the GitHub runner and loads them here; deploy-parity.sh only starts
+# them. Same .env variables as
 # production; the file is server-only and holds this environment's own
 # DB_PASSWORD and JWT_SECRET. Keep the env block below in step with
 # docker-compose.yml when variables are added there.
@@ -189,7 +190,8 @@ services:
       HELP_ASK_QUESTIONS_PER_HOUR: ${HELP_ASK_QUESTIONS_PER_HOUR:-20}
     # Production's backend settles near 500 MB; this is a test environment on a
     # shared box, so it is capped rather than left to grow.
-    mem_limit: 1536m
+    # This VPS has 4 GB for production, the CRM and this; the heap is 60% of the cap.
+    mem_limit: ${PARITY_BACKEND_MEM_LIMIT:-768m}
     volumes:
       - orthoflow_files:/data/files
     healthcheck:
