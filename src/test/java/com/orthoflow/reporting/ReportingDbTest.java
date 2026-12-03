@@ -5,6 +5,7 @@ import com.orthoflow.reporting.application.dto.AnalyticsDtos.*;
 import com.orthoflow.reporting.application.service.DoctorTimeService;
 import com.orthoflow.reporting.application.service.GoalService;
 import com.orthoflow.reporting.application.service.IncomeStatementService;
+import com.orthoflow.reporting.application.service.PracticeKpiService;
 import com.orthoflow.reporting.application.service.ProcedureActivityService;
 import com.orthoflow.reporting.infrastructure.ReportingQuery;
 import com.orthoflow.scheduling.application.port.OpeningHoursProvider;
@@ -266,6 +267,101 @@ class ReportingDbTest {
 
         assertThat(row(s, "fees").total()).isEqualByComparingTo("800.00");
         assertThat(s.basis()).isEqualTo("PRODUCED");
+    }
+
+    // ── Dashboard: chairs and clinical KPIs ──
+    private PracticeKpiService kpis() {
+        // Monday to Friday 08:00-18:00 with a 12:00-14:00 break: 480 open minutes a day.
+        OpeningHoursProvider hours = (practiceId, weekday) -> weekday <= 5
+                ? Optional.of(new OpeningHoursProvider.Day(LocalTime.of(8, 0), LocalTime.of(18, 0), LocalTime.of(12, 0), LocalTime.of(14, 0)))
+                : Optional.empty();
+        return new PracticeKpiService(query, id -> UTC, hours);
+    }
+
+    private UUID chair(String name, int order, boolean active) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO chairs (id, name, active, display_order, practice_id) VALUES (?, ?, ?, ?, ?)", id, name, active, order, practice);
+        return id;
+    }
+
+    private void visit(UUID chair, java.time.OffsetDateTime at, int minutes, String status) {
+        jdbc.update("""
+                INSERT INTO appointments (id, practice_id, patient_id, date_time, duration_minutes, status, type, chair_id)
+                VALUES (?, ?, ?, ?, ?, ?, 'CHECKUP', ?)""", UUID.randomUUID(), practice, patient, at, minutes, status, chair);
+    }
+
+    @Test
+    void chairUtilizationComparesBookedWithOpenMinutesPerChair() {
+        UUID one = chair("Fauteuil 1", 1, true);
+        UUID two = chair("Fauteuil 2", 2, true);
+        chair("Old chair", 3, false);
+        // Monday 2 and Tuesday 3 March 2026, then the weekend is closed.
+        java.time.OffsetDateTime monday = LocalDate.of(2026, 3, 2).atTime(9, 0).atOffset(java.time.ZoneOffset.UTC);
+        visit(one, monday, 240, "COMPLETED");
+        visit(one, monday.plusDays(1), 96, "SCHEDULED");
+        visit(one, monday.plusHours(5), 60, "CANCELLED");                 // frees its slot
+        visit(one, monday.plusHours(6), 60, "NO_SHOW");                   // so does a no-show
+        visit(two, monday.plusHours(1), 48, "CONFIRMED");
+        visit(null, monday.plusHours(2), 30, "SCHEDULED");                 // no chair
+        visit(one, monday.plusDays(7), 30, "SCHEDULED");                  // out of range
+
+        ChairUtilization u = kpis().chairUtilization(practice, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 3, 8));
+
+        assertThat(u.openMinutesPerChair()).isEqualTo(5 * 480);
+        assertThat(u.chairs()).extracting(ChairLoad::name).containsExactly("Fauteuil 1", "Fauteuil 2");
+        assertThat(u.chairs().get(0).bookedMinutes()).isEqualTo(336);
+        assertThat(u.chairs().get(0).utilizationPercent()).isEqualTo(14);
+        assertThat(u.chairs().get(1).bookedMinutes()).isEqualTo(48);
+        assertThat(u.bookedMinutes()).isEqualTo(384);
+        assertThat(u.unassignedMinutes()).isEqualTo(30);
+        assertThat(u.utilizationPercent()).isEqualTo(8);
+
+        // A closed weekend has nothing to fill: no rate rather than zero.
+        assertThat(kpis().chairUtilization(practice, LocalDate.of(2026, 3, 7), LocalDate.of(2026, 3, 8)).utilizationPercent()).isNull();
+    }
+
+    @Test
+    void clinicalKpisCountQuotesAndVisitsInThePeriod() {
+        LocalDate from = LocalDate.of(2026, 3, 1);
+        LocalDate to = LocalDate.of(2026, 3, 31);
+        java.time.OffsetDateTime inMarch = LocalDate.of(2026, 3, 10).atTime(10, 0).atOffset(java.time.ZoneOffset.UTC);
+        visit(null, inMarch, 30, "COMPLETED");
+        visit(null, inMarch, 30, "COMPLETED");
+        visit(null, inMarch, 30, "NO_SHOW");
+        visit(null, inMarch, 30, "SCHEDULED");                           // past, never updated
+        visit(null, inMarch, 30, "CANCELLED");                           // not counted at all
+        visit(null, inMarch.plusMonths(1), 30, "CONFIRMED");             // April: out
+        quote("ACCEPTED", inMarch);
+        quote("ACCEPTED", inMarch);
+        quote("REFUSED", inMarch);
+        quote("SENT", null);
+        quote("ACCEPTED", inMarch.minusMonths(1));                         // decided in February
+
+        ClinicalKpis k = kpis().clinicalKpis(practice, from, to);
+
+        assertThat(k.quotesDecided()).isEqualTo(3);
+        assertThat(k.quotesAccepted()).isEqualTo(2);
+        assertThat(k.acceptancePercent()).isEqualTo(67);
+        assertThat(k.visitsBooked()).isEqualTo(4);
+        assertThat(k.visitsConfirmed()).isEqualTo(2);
+        assertThat(k.confirmationPercent()).isEqualTo(50);
+        assertThat(k.visitsPast()).isEqualTo(4);
+        assertThat(k.noShows()).isEqualTo(1);
+        assertThat(k.attendancePercent()).isEqualTo(75);
+        assertThat(k.visitsCompleted()).isEqualTo(2);
+        assertThat(k.completionPercent()).isEqualTo(50);
+
+        ClinicalKpis empty = kpis().clinicalKpis(practice, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 31));
+        assertThat(empty.acceptancePercent()).isNull();
+        assertThat(empty.attendancePercent()).isNull();
+    }
+
+    private void quote(String status, java.time.OffsetDateTime decided) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO quotes (id, practice_id, patient_id, quote_number, status, issue_date, valid_until, currency, region_code, created_by, decided_at)
+                VALUES (?, ?, ?, ?, ?, DATE '2026-02-01', DATE '2026-06-01', 'MAD', 'MA', ?, ?)""",
+                id, practice, patient, "Q-" + id.toString().substring(0, 8), status, user, decided);
     }
 
     // ── Goals ──

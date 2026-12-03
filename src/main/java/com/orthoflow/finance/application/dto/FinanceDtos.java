@@ -51,6 +51,18 @@ public final class FinanceDtos {
     public record MonthPoint(String month, BigDecimal production, BigDecimal collections, BigDecimal expenses) {
     }
 
+    /** How finely the production series is cut. HOUR uses the time an invoice or receipt was recorded, in the practice's zone. */
+    public enum SeriesBucket { HOUR, DAY, WEEK, MONTH }
+
+    /** One bucket of the series: {@code start} is the bucket's first day (yyyy-MM-dd) or, for HOUR, its first minute (yyyy-MM-ddTHH:mm). */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "ProductionPoint")
+    public record SeriesPoint(String start, BigDecimal production, BigDecimal collections) {
+    }
+
+    @io.swagger.v3.oas.annotations.media.Schema(name = "ProductionSeries")
+    public record ProductionSeries(LocalDate from, LocalDate to, SeriesBucket bucket, List<SeriesPoint> points) {
+    }
+
     @io.swagger.v3.oas.annotations.media.Schema(name = "FinanceDashboard")
     public record Dashboard(LocalDate from, LocalDate to, BigDecimal production, BigDecimal collections, BigDecimal patientDebt,
                             BigDecimal operatingExpenses, BigDecimal salaries, BigDecimal socialCharges, BigDecimal otherExpenses,

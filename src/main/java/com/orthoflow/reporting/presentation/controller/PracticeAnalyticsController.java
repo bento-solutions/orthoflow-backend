@@ -7,6 +7,7 @@ import com.orthoflow.reporting.application.service.DoctorTimeService;
 import com.orthoflow.reporting.application.service.GoalService;
 import com.orthoflow.reporting.application.service.TaxSimulationService;
 import com.orthoflow.reporting.application.service.IncomeStatementService;
+import com.orthoflow.reporting.application.service.PracticeKpiService;
 import com.orthoflow.reporting.application.service.ProcedureActivityService;
 import com.orthoflow.treatment.domain.model.TreatmentInvoiceStatus;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class PracticeAnalyticsController {
     private final IncomeStatementService incomeStatement;
     private final GoalService goals;
     private final TaxSimulationService taxes;
+    private final PracticeKpiService kpis;
     private final ExportService exportService;
     private final CurrentUserProvider currentUser;
 
@@ -69,6 +71,19 @@ public class PracticeAnalyticsController {
                                  @RequestParam(required = false) Integer maxMinutes,
                                  @RequestParam(defaultValue = "fr") String lang) {
         return doctorTime.analyse(currentUser.requirePracticeId(), from, to, practitionerId, minMinutes, maxMinutes, lang);
+    }
+
+    // ── Dashboard figures ──
+    @GetMapping("/chair-utilization")
+    public ChairUtilization chairUtilization(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return kpis.chairUtilization(currentUser.requirePracticeId(), from, to);
+    }
+
+    @GetMapping("/clinical-kpis")
+    public ClinicalKpis clinicalKpis(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return kpis.clinicalKpis(currentUser.requirePracticeId(), from, to);
     }
 
     // ── Income statement ──

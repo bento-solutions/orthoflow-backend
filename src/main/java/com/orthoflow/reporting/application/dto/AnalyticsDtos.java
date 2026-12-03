@@ -103,4 +103,34 @@ public final class AnalyticsDtos {
                                 BigDecimal grossTax, BigDecimal dependentRelief, BigDecimal tax, BigDecimal effectiveRatePercent,
                                 BigDecimal incomeAfterTax) {
     }
+
+    // ── Dashboard: chair utilization and clinical KPIs ──
+
+    /** One chair over the period: minutes booked on it against the minutes the clinic was open. */
+    public record ChairLoad(UUID chairId, String name, long bookedMinutes, long openMinutes, Integer utilizationPercent) {
+    }
+
+    /**
+     * Booked against open minutes per active chair. Open minutes come from the
+     * opening hours (breaks excluded); booked minutes are the planned durations of
+     * visits that hold a slot (not cancelled, not a no-show). Visits with no chair
+     * are counted apart, in {@code unassignedMinutes}, and in no chair's figure.
+     */
+    public record ChairUtilization(LocalDate from, LocalDate to, long openMinutesPerChair, long bookedMinutes, long unassignedMinutes,
+                                   Integer utilizationPercent, List<ChairLoad> chairs) {
+    }
+
+    /**
+     * Rates for the dashboard's radar over a period, each with the counts behind it.
+     * A rate is null when there is nothing to count. Acceptance: quotes accepted
+     * among those decided in the period. Confirmation: visits confirmed or further
+     * along among those booked. Attendance: past visits that were not no-shows.
+     * Completion: past visits marked completed.
+     */
+    public record ClinicalKpis(LocalDate from, LocalDate to,
+                               long quotesDecided, long quotesAccepted, Integer acceptancePercent,
+                               long visitsBooked, long visitsConfirmed, Integer confirmationPercent,
+                               long visitsPast, long noShows, Integer attendancePercent,
+                               long visitsCompleted, Integer completionPercent) {
+    }
 }

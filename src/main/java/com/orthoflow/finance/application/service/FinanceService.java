@@ -87,6 +87,18 @@ public class FinanceService {
                 query.collectionsByPractitioner(practiceId, from, to), query.trend(practiceId, from, to));
     }
 
+    /** Production and collections over the range, cut by hour, day, week or month for the dashboard's chart. */
+    @Transactional(readOnly = true)
+    public ProductionSeries productionSeries(UUID practiceId, LocalDate from, LocalDate to, SeriesBucket bucket) {
+        checkRange(from, to);
+        SeriesBucket b = bucket == null ? SeriesBucket.DAY : bucket;
+        long days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1;
+        if ((b == SeriesBucket.HOUR && days > 31) || (b == SeriesBucket.DAY && days > 366)) {
+            throw new ValidationException("That period is too long for " + b.name().toLowerCase() + "ly points");
+        }
+        return new ProductionSeries(from, to, b, query.productionSeries(practiceId, from, to, b, practiceZone.of(practiceId).getId()));
+    }
+
     public TableExport dashboardTable(Dashboard d, String lang) {
         boolean en = "en".equals(lang);
         boolean ar = "ar".equals(lang);

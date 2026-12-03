@@ -288,7 +288,7 @@ public class SecurityConfig {
             // are finance management.
             .requestMatchers(HttpMethod.GET, "/finance/debts", "/finance/debts/export").hasAuthority(Permission.BILLING_READ.name())
             .requestMatchers(HttpMethod.POST, "/finance/cash-closing").hasAuthority(Permission.FINANCE_MANAGE.name())
-            .requestMatchers(HttpMethod.GET, "/finance/collections", "/finance/dashboard", "/finance/dashboard/export",
+            .requestMatchers(HttpMethod.GET, "/finance/collections", "/finance/dashboard", "/finance/dashboard/export", "/finance/production-series",
                     "/finance/cash-closing/*").hasAuthority(Permission.FINANCE_VIEW.name())
             // ── Help centre ─────────────────────────────────────────────────
             // Everyone signed in reads the notes and may ask the assistant (which
@@ -308,7 +308,8 @@ public class SecurityConfig {
             // Activity and doctor time are ANALYTICS_VIEW. The income statement
             // and goals show the clinic's money (and the owner's personal needs),
             // so they follow the finance permissions.
-            .requestMatchers(HttpMethod.GET, "/analytics/procedures", "/analytics/procedures/export", "/analytics/doctor-time")
+            .requestMatchers(HttpMethod.GET, "/analytics/procedures", "/analytics/procedures/export", "/analytics/doctor-time",
+                    "/analytics/chair-utilization", "/analytics/clinical-kpis")
                     .hasAuthority(Permission.ANALYTICS_VIEW.name())
             .requestMatchers(HttpMethod.GET, "/analytics/income-statement", "/analytics/income-statement/export",
                     "/analytics/goals/*", "/analytics/tax-schedule/*").hasAuthority(Permission.FINANCE_VIEW.name())

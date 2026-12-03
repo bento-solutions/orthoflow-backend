@@ -183,6 +183,36 @@ public class FinanceQuery {
                 rs.getBigDecimal("collections"), rs.getBigDecimal("expenses")));
     }
 
+    /**
+     * Production (invoiced) and collections (received) per bucket, every bucket of
+     * the range present even when empty. DAY, WEEK and MONTH group by the invoice's
+     * issue date and the receipt date, clipped to the range; WEEK starts on Monday.
+     * HOUR groups by when the invoice or receipt was recorded, in the practice's zone.
+     */
+    public List<SeriesPoint> productionSeries(UUID practice, LocalDate from, LocalDate to, SeriesBucket bucket, String zone) {
+        boolean hour = bucket == SeriesBucket.HOUR;
+        String unit = bucket.name().toLowerCase();
+        String invoiceTime = hour ? "(created_at AT TIME ZONE :zone)" : "CAST(issue_date AS timestamp)";
+        String receiptTime = hour ? "(created_at AT TIME ZONE :zone)" : "CAST(receipt_date AS timestamp)";
+        String invoiceRange = hour ? "" : " AND issue_date BETWEEN :from AND :to";
+        String receiptRange = hour ? "" : " AND receipt_date BETWEEN :from AND :to";
+        String series = hour
+                ? "generate_series(CAST(:from AS timestamp), CAST(:to AS timestamp) + interval '23 hours', interval '1 hour')"
+                : "generate_series(date_trunc('" + unit + "', CAST(:from AS timestamp)), CAST(:to AS timestamp), interval '1 " + unit + "')";
+        String sql = """
+                SELECT to_char(b.start, '%s') AS start,
+                       COALESCE((SELECT sum(total) FROM invoices WHERE practice_id = :practice AND status <> 'CANCELLED'%s
+                                 AND %s >= b.start AND %s < b.start + interval '1 %s'), 0) AS production,
+                       COALESCE((SELECT sum(amount) FROM receipts WHERE practice_id = :practice AND voided_at IS NULL%s
+                                 AND %s >= b.start AND %s < b.start + interval '1 %s'), 0) AS collections
+                FROM %s AS b(start)
+                ORDER BY b.start
+                """.formatted(hour ? "YYYY-MM-DD\"T\"HH24:MI" : "YYYY-MM-DD", invoiceRange, invoiceTime, invoiceTime, unit,
+                receiptRange, receiptTime, receiptTime, unit, series);
+        return jdbc.query(sql, p(practice, from, to).addValue("zone", zone),
+                (rs, i) -> new SeriesPoint(rs.getString("start"), rs.getBigDecimal("production"), rs.getBigDecimal("collections")));
+    }
+
     /** Expected takings of a day by method: what the cash close is compared against. */
     public Map<PaymentMethod, BigDecimal> expectedByMethod(UUID practice, LocalDate day) {
         Map<PaymentMethod, BigDecimal> out = new java.util.EnumMap<>(PaymentMethod.class);

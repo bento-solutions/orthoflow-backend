@@ -76,6 +76,37 @@ class FinanceDbTest {
     }
 
     @Test
+    void productionSeriesHasEveryBucketAndSkipsCancelledAndVoided() {
+        invoice("1000", "ISSUED", day);
+        invoice("500", "PAID", day.plusDays(2));
+        invoice("700", "CANCELLED", day);
+        invoice("900", "ISSUED", day.minusDays(1));                     // the day before: out of range
+        receipt("300", "CASH", day, false);
+        receipt("999", "CASH", day, true);
+
+        ProductionSeries daily = service.productionSeries(practice, day, day.plusDays(3), SeriesBucket.DAY);
+        assertThat(daily.points()).extracting(SeriesPoint::start)
+                .containsExactly("2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08");
+        assertThat(daily.points().get(0).production()).isEqualByComparingTo("1000");
+        assertThat(daily.points().get(0).collections()).isEqualByComparingTo("300");
+        assertThat(daily.points().get(1).production()).isEqualByComparingTo("0");
+        assertThat(daily.points().get(2).production()).isEqualByComparingTo("500");
+
+        // 5 October 2026 is a Monday; the week bucket is clipped to the range, so the 4th does not count.
+        ProductionSeries weekly = service.productionSeries(practice, day, day.plusDays(9), SeriesBucket.WEEK);
+        assertThat(weekly.points()).extracting(SeriesPoint::start).containsExactly("2026-10-05", "2026-10-12");
+        assertThat(weekly.points().get(0).production()).isEqualByComparingTo("1500");
+
+        ProductionSeries hourly = service.productionSeries(practice, LocalDate.now(ZoneId.of("UTC")), LocalDate.now(ZoneId.of("UTC")), SeriesBucket.HOUR);
+        assertThat(hourly.points()).hasSize(24);
+        assertThat(hourly.points().get(0).start()).endsWith("T00:00");
+        // Every live invoice above was recorded now, whatever its issue date; the cancelled one never counts.
+        assertThat(hourly.points().stream().map(SeriesPoint::production).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("2400");
+
+        assertThatThrownBy(() -> service.productionSeries(practice, day, day.plusDays(40), SeriesBucket.HOUR)).isInstanceOf(ValidationException.class);
+    }
+
+    @Test
     void collectionsCountOnlyLiveReceiptsAndSplitByMethodAndAdvances() {
         UUID inv = invoice("1000", "PARTIALLY_PAID", day);
         UUID cash = receipt("300", "CASH", day, false);

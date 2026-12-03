@@ -147,4 +147,53 @@ public class ReportingQuery {
 
     public record Breakdown(String key, BigDecimal amount) {
     }
+
+    // ── Dashboard: chairs and clinical KPIs ──
+    public record ChairRow(UUID id, String name) {
+    }
+
+    public List<ChairRow> activeChairs(UUID practice) {
+        return jdbc.query("SELECT id, name FROM chairs WHERE practice_id = :practice AND active ORDER BY display_order, name",
+                new MapSqlParameterSource("practice", practice), (rs, n) -> new ChairRow(rs.getObject("id", UUID.class), rs.getString("name")));
+    }
+
+    /** Planned minutes of visits that hold a slot, by chair; the null key is visits with no chair. */
+    public java.util.Map<UUID, Long> bookedMinutesByChair(UUID practice, OffsetDateTime start, OffsetDateTime end) {
+        java.util.Map<UUID, Long> out = new java.util.HashMap<>();
+        jdbc.query("""
+                SELECT chair_id, sum(duration_minutes) AS minutes FROM appointments
+                WHERE practice_id = :practice AND date_time >= :start AND date_time < :end AND status NOT IN ('CANCELLED', 'NO_SHOW')
+                GROUP BY chair_id
+                """, new MapSqlParameterSource("practice", practice).addValue("start", start).addValue("end", end),
+                rs -> {
+                    out.put(rs.getObject("chair_id", UUID.class), rs.getLong("minutes"));
+                });
+        return out;
+    }
+
+    public record VisitCounts(long booked, long confirmed, long past, long noShows, long completed) {
+    }
+
+    public VisitCounts visitCounts(UUID practice, OffsetDateTime start, OffsetDateTime end, OffsetDateTime now) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FILTER (WHERE status <> 'CANCELLED') AS booked,
+                       count(*) FILTER (WHERE status NOT IN ('CANCELLED', 'SCHEDULED', 'NO_SHOW')) AS confirmed,
+                       count(*) FILTER (WHERE status <> 'CANCELLED' AND date_time < :now) AS past,
+                       count(*) FILTER (WHERE status = 'NO_SHOW' AND date_time < :now) AS no_shows,
+                       count(*) FILTER (WHERE status = 'COMPLETED' AND date_time < :now) AS completed
+                FROM appointments WHERE practice_id = :practice AND date_time >= :start AND date_time < :end
+                """, new MapSqlParameterSource("practice", practice).addValue("start", start).addValue("end", end).addValue("now", now),
+                (rs, n) -> new VisitCounts(rs.getLong("booked"), rs.getLong("confirmed"), rs.getLong("past"), rs.getLong("no_shows"),
+                        rs.getLong("completed")));
+    }
+
+    /** Quotes decided in the period: [decided, accepted]. */
+    public long[] quoteDecisions(UUID practice, OffsetDateTime start, OffsetDateTime end) {
+        return jdbc.queryForObject("""
+                SELECT count(*) AS decided, count(*) FILTER (WHERE status = 'ACCEPTED') AS accepted
+                FROM quotes WHERE practice_id = :practice AND status IN ('ACCEPTED', 'REFUSED')
+                  AND decided_at >= :start AND decided_at < :end
+                """, new MapSqlParameterSource("practice", practice).addValue("start", start).addValue("end", end),
+                (rs, n) -> new long[] {rs.getLong("decided"), rs.getLong("accepted")});
+    }
 }

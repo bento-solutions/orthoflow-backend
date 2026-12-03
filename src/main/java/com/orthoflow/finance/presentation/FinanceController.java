@@ -65,6 +65,13 @@ public class FinanceController {
         return service.dashboard(currentUser.requirePracticeId(), from, to);
     }
 
+    @GetMapping("/production-series")
+    public ProductionSeries productionSeries(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                             @RequestParam(defaultValue = "DAY") SeriesBucket bucket) {
+        return service.productionSeries(currentUser.requirePracticeId(), from, to, bucket);
+    }
+
     @GetMapping("/dashboard/export")
     public ResponseEntity<byte[]> exportDashboard(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
