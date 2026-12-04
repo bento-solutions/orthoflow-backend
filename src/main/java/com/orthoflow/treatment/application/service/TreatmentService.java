@@ -32,6 +32,7 @@ public class TreatmentService {
     private final TreatmentRepository treatmentRepository;
     private final StockItemRepository stockItemRepository;
     private final NgapNomenclature nomenclature;
+    private final TreatmentCategoryService categories;
 
     public List<Treatment> getAllTreatments() {
         return treatmentRepository.findAll();
@@ -68,7 +69,7 @@ public class TreatmentService {
         treatment.setBasePrice(request.getBasePrice());
         treatment.setActive(request.isActive());
         treatment.setType(request.getType() != null ? request.getType() : Treatment.TreatmentType.SPECIFIC);
-        treatment.setCategory(request.getCategory());
+        treatment.setCategory(categories.ensure(request.getCategory()));
         treatment.setDurationMinutes(request.getDurationMinutes());
         applyInsurerAct(treatment, request);
 
