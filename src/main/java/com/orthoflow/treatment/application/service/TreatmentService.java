@@ -17,8 +17,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -68,42 +72,72 @@ public class TreatmentService {
         treatment.setDurationMinutes(request.getDurationMinutes());
         applyInsurerAct(treatment, request);
 
-        treatment.getConsumables().clear();
-        if (request.getConsumables() != null) {
-            for (TreatmentConsumableRequest consumableRequest : request.getConsumables()) {
-                StockItem stockItem = stockItemRepository.findById(consumableRequest.getStockItem().getId())
-                        .orElseThrow(() -> new NotFoundException("Stock item not found: " + consumableRequest.getStockItem().getId()));
-                TreatmentConsumable consumable = TreatmentConsumable.builder()
-                        .stockItem(stockItem)
-                        .quantityUsed(consumableRequest.getQuantityUsed())
-                        .optional(consumableRequest.isOptional())
-                        .notes(consumableRequest.getNotes())
-                        .build();
-                treatment.addConsumable(consumable);
-            }
-        }
-
+        applyConsumables(treatment, request.getConsumables());
         applySurfacePrices(treatment, request.getSurfacePrices());
 
         return treatmentRepository.save(treatment);
     }
 
-    /** One price per number of faces, replacing the tariff wholesale (null leaves it alone). */
+    /**
+     * The materials the treatment uses, one line per stock item (the table's key). A line kept from
+     * before is updated where it is: dropping it and adding it again in one session gives Hibernate
+     * two objects with the same id, and the save fails. A kept line also keeps its variance allowance.
+     */
+    private void applyConsumables(Treatment treatment, List<TreatmentConsumableRequest> lines) {
+        Map<UUID, TreatmentConsumable> existing = new HashMap<>();
+        for (TreatmentConsumable line : treatment.getConsumables()) {
+            existing.put(line.getId().getStockItemId(), line);
+        }
+        Set<UUID> kept = new HashSet<>();
+        for (TreatmentConsumableRequest request : lines == null ? List.<TreatmentConsumableRequest>of() : lines) {
+            UUID stockItemId = request.getStockItem().getId();
+            if (!kept.add(stockItemId)) {
+                throw new ValidationException("The same stock item is listed twice.");
+            }
+            TreatmentConsumable line = existing.get(stockItemId);
+            if (line == null) {
+                StockItem stockItem = stockItemRepository.findById(stockItemId)
+                        .orElseThrow(() -> new NotFoundException("Stock item not found: " + stockItemId));
+                line = TreatmentConsumable.builder().build();
+                line.setStockItem(stockItem);
+                treatment.addConsumable(line);
+            }
+            line.setQuantityUsed(request.getQuantityUsed());
+            line.setOptional(request.isOptional());
+            line.setNotes(request.getNotes());
+        }
+        treatment.getConsumables().removeIf(line -> !kept.contains(line.getId().getStockItemId()));
+    }
+
+    /**
+     * One price per number of faces, replacing the tariff wholesale (null leaves it alone). A face
+     * count priced before keeps its row: Hibernate inserts before it deletes, so a new row for the
+     * same count would break the unique (treatment, faces) key.
+     */
     private void applySurfacePrices(Treatment treatment, List<TreatmentSurfacePriceDto> prices) {
         if (prices == null) return;
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        Set<Integer> seen = new HashSet<>();
         for (TreatmentSurfacePriceDto price : prices) {
             if (!seen.add(price.surfaceCount())) {
                 throw new ValidationException("The price for " + price.surfaceCount() + " face(s) is given twice.");
             }
         }
-        treatment.getSurfacePrices().clear();
+        Map<Integer, TreatmentSurfacePrice> existing = new HashMap<>();
+        for (TreatmentSurfacePrice row : treatment.getSurfacePrices()) {
+            existing.put(row.getSurfaceCount(), row);
+        }
+        treatment.getSurfacePrices().removeIf(row -> !seen.contains(row.getSurfaceCount()));
         for (TreatmentSurfacePriceDto price : prices) {
-            treatment.getSurfacePrices().add(TreatmentSurfacePrice.builder()
-                    .treatment(treatment)
-                    .surfaceCount(price.surfaceCount())
-                    .price(price.price())
-                    .build());
+            TreatmentSurfacePrice row = existing.get(price.surfaceCount());
+            if (row != null) {
+                row.setPrice(price.price());
+            } else {
+                treatment.getSurfacePrices().add(TreatmentSurfacePrice.builder()
+                        .treatment(treatment)
+                        .surfaceCount(price.surfaceCount())
+                        .price(price.price())
+                        .build());
+            }
         }
     }
 
