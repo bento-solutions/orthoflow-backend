@@ -2,6 +2,7 @@ package com.orthoflow.quote.application;
 
 import com.orthoflow.billing.application.service.AmountInWords;
 import com.orthoflow.common.exception.NotFoundException;
+import com.orthoflow.common.security.CurrentUserProvider;
 import com.orthoflow.export.application.dto.Letterhead;
 import com.orthoflow.export.application.port.LetterheadProvider;
 import com.orthoflow.export.infrastructure.Cells;
@@ -32,6 +33,7 @@ public class QuotePdfService {
     private final PractitionerService practitioners;
     private final LetterheadProvider letterheads;
     private final PdfService pdf;
+    private final CurrentUserProvider currentUser;
 
     public record Rendered(String number, byte[] bytes, UUID practiceId, UUID patientId) {
         public Rendered(String number, byte[] bytes) {
@@ -42,7 +44,8 @@ public class QuotePdfService {
     @Transactional(readOnly = true)
     public Rendered render(UUID quoteId, String requestedLang) {
         String lang = List.of("fr", "en", "ar").contains(requestedLang) ? requestedLang : "fr";
-        Quote quote = quotes.findById(quoteId).orElseThrow(() -> new NotFoundException("Devis introuvable"));
+        Quote quote = quotes.findById(quoteId).filter(q -> QuoteAccess.mayRead(q, currentUser.require()))
+                .orElseThrow(() -> new NotFoundException("Devis introuvable"));
         String name = patients.displayNames(quote.getPracticeId(), List.of(quote.getPatientId())).get(quote.getPatientId());
         String code = patients.findIdentity(quote.getPatientId()).map(i -> i.code()).orElse(null);
         String practitioner = quote.getPractitionerId() == null ? null

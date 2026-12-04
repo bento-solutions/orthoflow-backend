@@ -82,6 +82,10 @@ public class Quote {
     @Column(name = "decided_at")
     private OffsetDateTime decidedAt;
 
+    /** Kept to its author: only the user who wrote it and the admins read it. */
+    @Column(name = "is_private", nullable = false)
+    private boolean privateToAuthor;
+
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
 

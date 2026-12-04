@@ -77,6 +77,12 @@ public class QuoteController {
         return exports.download(rendered.bytes(), ExportFormat.PDF, filename);
     }
 
+    /** Private on or off: hidden from everyone but its author and the admins. */
+    @PutMapping("/{id}/privacy")
+    public View privacy(@PathVariable UUID id, @Valid @RequestBody PrivacyRequest request) {
+        return service.setPrivate(currentUser.requirePracticeId(), id, request.privateToAuthor());
+    }
+
     /** "Remis": handed over, printed or sent. */
     @PostMapping("/{id}/issue")
     public View issue(@PathVariable UUID id) {

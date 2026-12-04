@@ -7,6 +7,8 @@ import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.NotFoundException;
 import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.common.numbering.DocumentNumbers;
+import com.orthoflow.common.security.AuthenticatedUser;
+import com.orthoflow.common.security.CurrentUserProvider;
 import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.patient.application.port.PatientLookup;
 import com.orthoflow.quote.application.dto.QuoteDtos.*;
@@ -23,6 +25,8 @@ import com.orthoflow.treatment.domain.model.PatientTreatmentStatus;
 import com.orthoflow.treatment.domain.model.Treatment;
 import com.orthoflow.treatment.domain.repository.TreatmentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,14 +53,17 @@ public class QuoteService {
     private final BillingService billing;
     private final PracticeProfileService profiles;
     private final PracticeZone practiceZone;
+    private final CurrentUserProvider currentUser;
 
     @Transactional(readOnly = true)
     public List<View> list(UUID practiceId, UUID patientId) {
-        List<Quote> rows = patientId == null ? quotes.findTop200ByOrderByCreatedAtDesc()
-                : quotes.findTop200ByPatientIdOrderByCreatedAtDesc(patientId);
+        AuthenticatedUser reader = currentUser.require();
+        boolean seeAll = QuoteAccess.seesAll(reader);
+        List<Quote> rows = patientId == null ? quotes.findVisible(reader.id(), seeAll, PageRequest.of(0, 200))
+                : quotes.findVisibleByPatient(patientId, reader.id(), seeAll, PageRequest.of(0, 200));
         Map<UUID, String> names = patients.displayNames(practiceId, rows.stream().map(Quote::getPatientId).distinct().toList());
         LocalDate today = today(practiceId);
-        return rows.stream().map(q -> view(q, names.get(q.getPatientId()), today)).toList();
+        return rows.stream().map(q -> view(q, names.get(q.getPatientId()), today, QuoteAccess.maySetPrivate(q, reader))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +108,20 @@ public class QuoteService {
         if (request.regionCode() != null) quote.setRegionCode(region(request.regionCode()));
         apply(quote, request, quote.getValidUntil());
         return view(practiceId, quotes.save(quote));
+    }
+
+    /**
+     * Hides the devis from everyone but its author and the admins, or shows it again. Only its
+     * author or an admin decides that; whatever its status, since nothing on the devis itself changes.
+     */
+    @Transactional
+    public View setPrivate(UUID practiceId, UUID id, boolean isPrivate) {
+        Quote quote = requireForUpdate(id);
+        if (!QuoteAccess.maySetPrivate(quote, currentUser.require())) {
+            throw new AccessDeniedException("Seul l'auteur du devis ou un administrateur peut le rendre privé.");
+        }
+        quote.setPrivateToAuthor(isPrivate);
+        return view(practiceId, quote);
     }
 
     /** A draft nobody saw is deleted; anything handed over is cancelled instead, and kept. */
@@ -279,20 +300,23 @@ public class QuoteService {
         quote.setTotal(round(subtotal).subtract(round(discount)));
     }
 
+    /** A private devis does not exist for those who may not read it: the same 404 as an unknown one. */
     private Quote require(UUID id) {
-        return quotes.findById(id).orElseThrow(() -> new NotFoundException("Devis introuvable"));
+        return quotes.findById(id).filter(q -> QuoteAccess.mayRead(q, currentUser.require()))
+                .orElseThrow(() -> new NotFoundException("Devis introuvable"));
     }
 
     private Quote requireForUpdate(UUID id) {
-        return quotes.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Devis introuvable"));
+        return quotes.findByIdForUpdate(id).filter(q -> QuoteAccess.mayRead(q, currentUser.require()))
+                .orElseThrow(() -> new NotFoundException("Devis introuvable"));
     }
 
     private View view(UUID practiceId, Quote q) {
         String name = patients.displayNames(practiceId, List.of(q.getPatientId())).get(q.getPatientId());
-        return view(q, name, today(practiceId));
+        return view(q, name, today(practiceId), QuoteAccess.maySetPrivate(q, currentUser.require()));
     }
 
-    static View view(Quote q, String patientName, LocalDate today) {
+    static View view(Quote q, String patientName, LocalDate today, boolean canSetPrivate) {
         BigDecimal accepted = BigDecimal.ZERO;
         BigDecimal invoiced = BigDecimal.ZERO;
         List<LineView> lines = new ArrayList<>();
@@ -307,7 +331,7 @@ public class QuoteService {
         return new View(q.getId(), q.getQuoteNumber(), q.getPatientId(), patientName, q.getPractitionerId(), q.getConsultationId(),
                 q.getTitle(), q.getStatus(), q.isExpired(today), q.getIssueDate(), q.getValidUntil(), q.getCurrency(), q.getRegionCode(),
                 q.getSubtotal(), q.getDiscountAmount(), q.getTotal(), accepted, invoiced, q.getNotes(), q.getSentAt(), q.getDecidedAt(),
-                q.getCreatedAt(), lines);
+                q.getCreatedAt(), lines, q.isPrivateToAuthor(), canSetPrivate);
     }
 
     private LocalDate today(UUID practiceId) {

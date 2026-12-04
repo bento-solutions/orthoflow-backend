@@ -51,6 +51,11 @@ public final class QuoteDtos {
     public record AcceptRequest(@NotEmpty List<UUID> lineIds, Boolean createTreatments) {
     }
 
+    /** Hide the devis from everyone but its author and the admins, or show it again. */
+    @Schema(name = "QuotePrivacyRequest")
+    public record PrivacyRequest(@NotNull Boolean privateToAuthor) {
+    }
+
     /** An invoice for some accepted lines of the devis, as the front desk checked it. */
     @Schema(name = "QuoteInvoiceRequest")
     public record InvoiceRequest(@NotEmpty List<UUID> quoteLineIds, @NotNull @Valid CreateInvoiceRequest invoice) {
@@ -100,6 +105,10 @@ public final class QuoteDtos {
             OffsetDateTime sentAt,
             OffsetDateTime decidedAt,
             OffsetDateTime createdAt,
-            List<LineView> lines) {
+            List<LineView> lines,
+            /** Hidden from everyone but its author and the admins. */
+            boolean privateToAuthor,
+            /** Whether the reader may hide it or show it again: its author, or an admin. */
+            boolean canSetPrivate) {
     }
 }

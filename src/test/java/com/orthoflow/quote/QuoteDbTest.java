@@ -179,6 +179,61 @@ class QuoteDbTest extends SpringDbTest {
                 .isInstanceOf(com.orthoflow.common.exception.ValidationException.class);
     }
 
+    @Test
+    void aPrivateDevisIsReadOnlyByItsAuthorAndTheAdmins() {
+        JdbcTemplate jdbc = PostgresTestSupport.jdbc();
+        UUID practice = PostgresTestSupport.newPractice(jdbc);
+        UUID patient = PostgresTestSupport.patient(jdbc, practice, "Salma", "Chraibi", "1992-03-03", "0655555555", null);
+        UUID author = UUID.randomUUID();
+        UUID colleague = UUID.randomUUID();
+        UUID assistant = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        List<LineRequest> one = List.of(new LineRequest(null, null, "D10", "Consultation", null, null, new BigDecimal("250"), null));
+
+        signInWithRole(author, "DOCTOR", practice);
+        View open = quotes.create(practice, author, new SaveRequest(patient, null, null, "Ouvert", null, null, null, one));
+        View hidden = quotes.create(practice, author, new SaveRequest(patient, null, null, "Privé", null, null, null, one));
+        assertThat(hidden.privateToAuthor()).isFalse();
+        assertThat(hidden.canSetPrivate()).isTrue();
+        assertThat(quotes.setPrivate(practice, hidden.id(), true).privateToAuthor()).isTrue();
+        // Its author still reads it everywhere, and can print it.
+        assertThat(quotes.list(practice, patient)).extracting(View::id).containsExactlyInAnyOrder(open.id(), hidden.id());
+        assertThat(quotes.list(practice, null)).extracting(View::id).contains(hidden.id());
+        assertThat(quotes.get(practice, hidden.id()).privateToAuthor()).isTrue();
+        assertThat(pdf.render(hidden.id(), "fr").bytes()).isNotEmpty();
+
+        // Another doctor and an assistant see it nowhere and can do nothing to it.
+        for (var other : List.of(new Object[]{colleague, "DOCTOR"}, new Object[]{assistant, "ASSISTANT"})) {
+            signInWithRole((UUID) other[0], (String) other[1], practice);
+            assertThat(quotes.list(practice, patient)).extracting(View::id).containsExactly(open.id());
+            assertThat(quotes.list(practice, null)).extracting(View::id).contains(open.id()).doesNotContain(hidden.id());
+            assertThatThrownBy(() -> quotes.get(practice, hidden.id())).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> pdf.render(hidden.id(), "fr")).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> quotes.setPrivate(practice, hidden.id(), false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> quotes.issue(practice, hidden.id())).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> quotes.cancel(practice, hidden.id())).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> quotes.delete(hidden.id())).isInstanceOf(NotFoundException.class);
+            // Nor do they hide a colleague's open devis.
+            assertThat(quotes.get(practice, open.id()).canSetPrivate()).isFalse();
+            assertThatThrownBy(() -> quotes.setPrivate(practice, open.id(), true))
+                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        }
+
+        // An admin reads it, and can show it to everyone again.
+        signInWithRole(admin, "ADMIN", practice);
+        assertThat(quotes.list(practice, patient)).extracting(View::id).containsExactlyInAnyOrder(open.id(), hidden.id());
+        assertThat(quotes.get(practice, hidden.id()).canSetPrivate()).isTrue();
+        assertThat(quotes.setPrivate(practice, hidden.id(), false).privateToAuthor()).isFalse();
+        signInWithRole(colleague, "DOCTOR", practice);
+        assertThat(quotes.get(practice, hidden.id()).id()).isEqualTo(hidden.id());
+    }
+
+    private static void signInWithRole(UUID userId, String role, UUID practice) {
+        var user = new com.orthoflow.common.security.AuthenticatedUser(userId, "test@example.com", role, practice);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user, null, List.of()));
+    }
+
     private static CreateInvoiceRequest invoice(UUID patient, String code, int price) {
         InvoiceLineRequest line = new InvoiceLineRequest();
         line.setActCode(code);
