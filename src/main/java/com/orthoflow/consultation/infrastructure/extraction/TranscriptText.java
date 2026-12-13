@@ -127,12 +127,17 @@ final class TranscriptText {
 
     /**
      * Whether {@code amount} is a number said somewhere in the conversation —
-     * "300", "3500", or "3 500" with its thousands spaced out.
+     * "300", "3500", "3 500" with its thousands spaced out, or "trois mille cinq cents".
      *
      * @param normalizedTranscript the transcript, already passed through {@link #normalize}
      */
     static boolean saysAmount(String normalizedTranscript, BigDecimal amount) {
         if (amount == null || normalizedTranscript.isEmpty()) return false;
+        // Said in words ("trois mille cinq cents"): whole amounts only, read deterministically.
+        if (amount.signum() > 0 && amount.stripTrailingZeros().scale() <= 0
+                && FrenchNumbers.says(normalizedTranscript, amount.longValueExact())) {
+            return true;
+        }
         String plain = amount.stripTrailingZeros().toPlainString();
         String[] parts = plain.split("\\.");
         String[] words = normalizedTranscript.split(" ");
