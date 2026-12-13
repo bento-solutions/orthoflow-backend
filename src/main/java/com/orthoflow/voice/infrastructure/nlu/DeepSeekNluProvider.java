@@ -4,7 +4,10 @@ import com.orthoflow.voice.infrastructure.provider.ChatCompletionClient;
 import com.orthoflow.voice.infrastructure.provider.VoiceProviderProperties;
 import org.springframework.stereotype.Component;
 
-/** Interpretation fallback on DeepSeek's OpenAI-compatible API. */
+/**
+ * Interpretation on DeepSeek's OpenAI-compatible API. Thinking is off: a command waits for
+ * this answer, and V4 Flash's default thinking takes seconds for what it answers in under one.
+ */
 @Component
 public class DeepSeekNluProvider extends HostedChatNluProvider {
 
@@ -25,5 +28,10 @@ public class DeepSeekNluProvider extends HostedChatNluProvider {
     @Override
     String model() {
         return properties.getNlu().getDeepseekModel();
+    }
+
+    @Override
+    String reasoningEffort() {
+        return "off";
     }
 }

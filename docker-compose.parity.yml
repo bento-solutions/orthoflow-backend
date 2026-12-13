@@ -111,6 +111,11 @@ services:
       VOICE_ASSEMBLYAI_DATA_PROTECTED: ${VOICE_ASSEMBLYAI_DATA_PROTECTED:-false}
       # Only vendors processing in these regions get patient data (EU,MA, ...); empty: no restriction by region.
       VOICE_ALLOWED_REGIONS: ${VOICE_ALLOWED_REGIONS:-}
+      # How long reasoning models think on the consultation reading and summary
+      # (low | medium | high; off = DeepSeek without thinking; empty = vendor default).
+      VOICE_GEMINI_REASONING_EFFORT: ${VOICE_GEMINI_REASONING_EFFORT:-low}
+      VOICE_GROQ_REASONING_EFFORT: ${VOICE_GROQ_REASONING_EFFORT:-}
+      VOICE_DEEPSEEK_REASONING_EFFORT: ${VOICE_DEEPSEEK_REASONING_EFFORT:-off}
       VOICE_STT_ENABLED: ${VOICE_STT_ENABLED:-false}
       VOICE_STT_PROVIDER: ${VOICE_STT_PROVIDER:-assemblyai}
       # Tried in order when the primary fails (429, 5xx, timeout).
@@ -132,6 +137,8 @@ services:
       VOICE_NLU_PROVIDER: ${VOICE_NLU_PROVIDER:-disabled}
       VOICE_NLU_GEMINI_MODEL: ${VOICE_NLU_GEMINI_MODEL:-gemini-3.5-flash}
       VOICE_NLU_FALLBACKS: ${VOICE_NLU_FALLBACKS:-gemini}
+      VOICE_NLU_GROQ_MODEL: ${VOICE_NLU_GROQ_MODEL:-qwen/qwen3.8-27b}
+      VOICE_NLU_DEEPSEEK_MODEL: ${VOICE_NLU_DEEPSEEK_MODEL:-deepseek-flash}
       VOICE_NLU_MODEL: ${VOICE_NLU_MODEL:-claude-opus-5}
       VOICE_NLU_API_KEY: ${VOICE_NLU_API_KEY:-}
       VOICE_NLU_BASE_URL: ${VOICE_NLU_BASE_URL:-}
@@ -159,6 +166,8 @@ services:
       CONSULTATION_EXTRACTION_PROVIDER: ${CONSULTATION_EXTRACTION_PROVIDER:-groq}
       CONSULTATION_EXTRACTION_MODEL: ${CONSULTATION_EXTRACTION_MODEL:-openai/gpt-oss-120b}
       CONSULTATION_EXTRACTION_FALLBACKS: ${CONSULTATION_EXTRACTION_FALLBACKS:-groq:qwen/qwen3.8-27b}
+      CONSULTATION_EXTRACTION_MAX_OUTPUT_TOKENS: ${CONSULTATION_EXTRACTION_MAX_OUTPUT_TOKENS:-2200}
+      CONSULTATION_EXTRACTION_TIMEOUT_MS: ${CONSULTATION_EXTRACTION_TIMEOUT_MS:-25000}
       # Uploaded files (patient photos, logo, receipts) live on a named volume.
       STORAGE_LOCAL_ROOT: /data/files
       # Outbound messages. Every channel is off until enabled here.

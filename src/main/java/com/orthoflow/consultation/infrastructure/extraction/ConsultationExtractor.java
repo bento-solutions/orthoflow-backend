@@ -121,7 +121,7 @@ public class ConsultationExtractor {
         for (Route route : routes) {
             ChatCompletionClient.Result result = chat.complete(new ChatCompletionClient.Request(
                     baseUrl(route), key(route), route.model(), system, user,
-                    cfg.getMaxOutputTokens(), true, cfg.getTimeoutMs()));
+                    cfg.getMaxOutputTokens(), true, cfg.getTimeoutMs(), effort(route)));
             if (!result.succeeded()) {
                 log.warn("Consultation extraction on {}:{} failed ({}) — trying the next route",
                         route.vendor(), route.model(), result.error());
@@ -191,7 +191,7 @@ public class ConsultationExtractor {
         for (Route route : tailRoutes()) {
             ChatCompletionClient.Result result = chat.complete(new ChatCompletionClient.Request(
                     baseUrl(route), key(route), route.model(), system, user,
-                    tailCfg.getMaxOutputTokens(), true, tailCfg.getTimeoutMs()));
+                    tailCfg.getMaxOutputTokens(), true, tailCfg.getTimeoutMs(), effort(route)));
             if (!result.succeeded()) {
                 log.warn("Consultation tail reading on {}:{} failed ({}) — trying the next route",
                         route.vendor(), route.model(), result.error());
@@ -230,6 +230,11 @@ public class ConsultationExtractor {
 
     private String baseUrl(Route route) {
         VoiceProviderProperties.Vendor vendor = vendors.vendor(route.vendor());
-        return vendor == null ? "" : vendor.base();
+        return vendor == null ? "" : vendor.chatBase();
+    }
+
+    private String effort(Route route) {
+        VoiceProviderProperties.Vendor vendor = vendors.vendor(route.vendor());
+        return vendor == null ? null : vendor.effort();
     }
 }

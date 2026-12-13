@@ -74,4 +74,27 @@ class VoiceProviderBindingTest {
         assertThat(bound.getGroq().isDataProtected()).isTrue();
         assertThat(bound.getAssemblyai().getRegion()).isEqualTo("EU");
     }
+
+    @Test
+    void deepSeekAnswersWithoutThinkingAndGeminiIsAChatRouteByDefault() throws IOException {
+        VoiceProviderProperties bound = bind(Map.of());
+
+        assertThat(bound.vendor("deepseek").effort()).isEqualTo("off");
+        assertThat(bound.vendor("gemini").effort()).isEqualTo("low");
+        assertThat(bound.vendor("groq").effort()).isNull();
+        assertThat(bound.vendor("gemini").chatBase())
+                .isEqualTo("https://generativelanguage.googleapis.com/v1beta/openai");
+        // The native API, which transcription uses, is unchanged.
+        assertThat(bound.vendor("gemini").base()).isEqualTo("https://generativelanguage.googleapis.com/v1beta");
+        assertThat(bound.vendor("deepseek").chatBase()).isEqualTo("https://api.deepseek.com");
+    }
+
+    @Test
+    void reasoningEffortIsSetFromTheEnvironment() throws IOException {
+        VoiceProviderProperties bound = bind(Map.of("VOICE_DEEPSEEK_REASONING_EFFORT", "low",
+                "VOICE_GEMINI_REASONING_EFFORT", ""));
+
+        assertThat(bound.vendor("deepseek").effort()).isEqualTo("low");
+        assertThat(bound.vendor("gemini").effort()).isNull();
+    }
 }
