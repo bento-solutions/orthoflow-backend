@@ -1,5 +1,6 @@
 package com.orthoflow.voice.infrastructure.nlu;
 
+import com.orthoflow.clinical.domain.model.FindingTerms;
 import com.orthoflow.voice.application.dto.InterpretRequest;
 import com.orthoflow.voice.application.dto.IntentDescriptor;
 import org.springframework.stereotype.Component;
@@ -111,8 +112,16 @@ public class NluPromptBuilder {
 
         List<String> codes = request.getFindingCodes();
         if (codes != null && !codes.isEmpty()) {
-            sb.append("\nFINDING VOCABULARY\n");
-            sb.append(String.join(", ", codes)).append('\n');
+            // Each code with the French words a dentist says for it: a bare English id gave the model
+            // "fracture" for « fêlure de l'émail » where the chart has craze_lines
+            // (AUDIT-CONSULTATION-VOCABULARY-2026-12-13, phase 6).
+            sb.append("\nFINDING VOCABULARY (code | French terms)\n");
+            for (String code : codes) {
+                String words = FindingTerms.fr().get(code);
+                sb.append(code);
+                if (words != null) sb.append(" | ").append(words);
+                sb.append('\n');
+            }
         }
 
         return sb.toString();

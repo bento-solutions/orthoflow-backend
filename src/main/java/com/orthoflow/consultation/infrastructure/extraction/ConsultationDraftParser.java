@@ -2,6 +2,8 @@ package com.orthoflow.consultation.infrastructure.extraction;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orthoflow.clinical.domain.model.FindingCatalog;
+import com.orthoflow.clinical.domain.model.FindingTerms;
 import com.orthoflow.consultation.domain.model.ConsultationDraft;
 import com.orthoflow.consultation.domain.model.ConsultationDraft.*;
 import com.orthoflow.consultation.infrastructure.extraction.ConsultationPromptBuilder.CatalogEntry;
@@ -54,8 +56,16 @@ public final class ConsultationDraftParser {
         }
     }
 
-    /** "Vous avez dans 16 caries occlusales", heard by the reader: a tooth, a finding, the words. */
-    public record ChartMention(String teeth, String finding, String quote) {}
+    /**
+     * "Vous avez dans 16 caries occlusales", heard by the reader: a tooth, a finding, the
+     * chart states it names ({@code codes}, only ones the chart has; empty when the model
+     * gave none and the browser reads {@code finding} with its own lexicon), the words.
+     */
+    public record ChartMention(String teeth, String finding, List<String> codes, String quote) {
+        public ChartMention {
+            codes = codes == null ? List.of() : List.copyOf(codes);
+        }
+    }
 
     /**
      * "Pas diabète de type 2, diabète de type 1": an item already read ({@code was},
@@ -199,6 +209,14 @@ public final class ConsultationDraftParser {
             String quote = supportedQuote(item);
             String teeth = teeth(item.path("teeth").asText(""));
             if (finding == null || quote == null) { dropped++; continue; }
+            List<String> codes = findingCodes(item.path("codes"));
+            // "Pas de carie, pas de mobilité" is no finding (rule 22), only noise in the review's
+            // mentions. With another code the model claims a state, and the browser reads the words again.
+            // "Normal" deduced from denials is a deduction (rule 1): only "rien à signaler" says it.
+            if (NEGATED_FINDING.matcher(finding).find() && (codes.isEmpty() || codes.equals(List.of("normal")))) {
+                dropped++;
+                continue;
+            }
             if (teeth != null) {
                 Set<String> said = new java.util.HashSet<>();
                 java.util.regex.Matcher m = TOOTH_IN_TEXT.matcher(quote);
@@ -207,7 +225,29 @@ public final class ConsultationDraftParser {
                 for (long n : FrenchNumbers.spoken(TranscriptText.normalize(quote))) said.add(Long.toString(n));
                 if (!said.containsAll(List.of(teeth.split(",")))) { dropped++; continue; }
             }
-            out.add(new ChartMention(teeth, finding, quote));
+            out.add(new ChartMention(teeth, finding, codes, quote));
+        }
+        return out;
+    }
+
+    /**
+     * A finding that opens by saying what is not there: « pas de carie », « aucune mobilité »,
+     * « sans lésion ». Only the opening: « carie, pas de mobilité » still names a caries.
+     */
+    private static final Pattern NEGATED_FINDING = Pattern.compile(
+            "^(?:pas|plus|aucune?|sans|ni|rien\\s+d[e']|no|none|without)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final int MAX_CODES = 6;
+
+    /** The chart states a mention names: only codes the reading was offered and the chart has, each once. */
+    private static List<String> findingCodes(JsonNode array) {
+        List<String> out = new ArrayList<>();
+        if (!array.isArray()) return out;
+        for (JsonNode node : array) {
+            String code = node.asText("").trim();
+            if (FindingTerms.codes().contains(code) && FindingCatalog.isKnown(code) && !out.contains(code)) out.add(code);
+            if (out.size() == MAX_CODES) break;
         }
         return out;
     }

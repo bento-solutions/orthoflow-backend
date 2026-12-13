@@ -1,5 +1,7 @@
 package com.orthoflow.consultation.infrastructure.extraction;
 
+import com.orthoflow.clinical.domain.model.FindingTerms;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.TextStyle;
@@ -35,6 +37,7 @@ public final class ConsultationPromptBuilder {
                         .append('\n');
             }
         }
+        sb.append("\nVOCABULAIRE DES CONSTATS (code | termes)\n").append(FindingTerms.block());
         return sb.toString();
     }
 
@@ -111,7 +114,10 @@ public final class ConsultationPromptBuilder {
                 avec cette orthographe (« Hadad avec deux d » → Haddad).
                 22. chartMentions : un constat sur une dent précise dit pendant l'examen (« dent 16 carie occlusale », \
                 « la 45 est couronnée ») va ici, jamais dans medicalHistory. teeth : numéros FDI séparés par des \
-                virgules, finding : le constat en quelques mots, quote : l'extrait qui cite la dent.
+                virgules, finding : le constat en quelques mots, {{CODES}}quote : l'extrait qui cite la dent. \
+                Seulement ce que le dentiste CONSTATE maintenant : pas une hypothèse ou un risque (« sinon ça finira \
+                en… »), pas une absence (« pas de carie », « rien à signaler » se note {{NORMAL}}seulement si le \
+                dentiste dit que la dent est saine), pas un acte prévu (il va dans treatmentPlan).
                 23. payments : l'argent que le patient REMET pendant cette consultation (« je vous règle 500 dirhams \
                 en espèces », « voilà les 300 »). amount : le montant en dirhams, method parmi CASH (espèces), CARD \
                 (carte), CHEQUE, BANK_TRANSFER (virement), sinon null. Un prix annoncé pour un acte n'est pas un \
@@ -125,6 +131,14 @@ public final class ConsultationPromptBuilder {
                 25. Ne laisse rien de côté : chaque dent citée avec un constat, chaque antécédent, médicament, \
                 allergie, acte du plan et montant dit pour le patient a sa ligne. Un détail oublié coûte plus cher \
                 au dentiste qu'une ligne en trop, qu'il peut retirer à la validation.
+                26. Un mot courant à côté d'un numéro de dent, pendant l'examen, qui sonne comme un terme dentaire EST \
+                ce terme (« la 12 colonne » → couronne, « qui rit » → carie, « tard » → tartre). À l'inverse, un mot \
+                dentaire employé dans la conversation courante n'est rien : un jeu de cartes, une monnaie, un jour \
+                férié, une expression (« garder une dent »), une durée ou une heure (« dans 12 jours », « à 14 \
+                heures ») ne donnent ni constat, ni dent, ni acte.
+                27. Un examen ou un avis que le dentiste demande AVANT un acte (« un INR de moins de 48 heures avant \
+                l'implant », l'accord du cardiologue) va dans les notes de cet acte, avec ses mots ; il n'est jamais \
+                laissé de côté. Chaque médicament prescrit garde sa propre ligne.
 
                 FORMAT (JSON uniquement, ces clés exactement)
                 {
@@ -145,10 +159,16 @@ public final class ConsultationPromptBuilder {
                   "medicalHistory": [{"category": "CONDITION", "label": "", "detail": "", "quote": ""}],
                   "treatmentPlan": [{"label": "", "treatmentCode": null, "teeth": null, "price": null, "notes": "", "performed": false, "quote": ""}],
                   "nextAppointment": {"date": null, "time": null, "inDays": null, "reason": "", "quote": ""} ou null,
-                  "chartMentions": [{"teeth": "16", "finding": "carie occlusale", "quote": ""}],
+                  "chartMentions": [{"teeth": "16", "finding": "carie occlusale", {{CODES_FORMAT}}"quote": ""}],
                   "payments": [{"amount": 500, "method": "CASH", "quote": ""}]
                 }
-                """.formatted(language == null || language.isBlank() ? "français" : language));
+                """.formatted(language == null || language.isBlank() ? "français" : language)
+                // The tail reading has no vocabulary block, so it is not asked for codes.
+                .replace("{{CODES}}", tail ? "" : "codes : les codes du VOCABULAIRE DES CONSTATS ci-dessous qui "
+                        + "disent exactement ce constat, du plus précis au plus général (liste vide si aucun "
+                        + "ne convient ; n'invente jamais un code), ")
+                .replace("{{NORMAL}}", tail ? "comme constat " : "codes [\"normal\"] ")
+                .replace("{{CODES_FORMAT}}", tail ? "" : "\"codes\": [\"caries\"], "));
         if (tail) {
             sb.append("""
 

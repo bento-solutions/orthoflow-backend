@@ -1,0 +1,178 @@
+# The chart states and their French terms, as the consultation reading is told them.
+# Generated from the frontend's FINDING_TERMS (voice-vocabulary.ts): do not edit by hand.
+agenesis | agénésie dentaire, absence congénitale
+partially_erupted | partiellement éruptée, éruption partielle
+unerupted | non éruptée, pas encore éruptée
+erupting | en cours d’éruption, éruption en cours
+persistent_deciduous | dent temporaire persistante, dent de lait persistante
+supernumerary | dent surnuméraire, mésiodens
+permanent_tooth | dent permanente, dent définitive
+ectopic_eruption | éruption ectopique, dent ectopique
+white_spot_lesion | tache blanche, lésion amélaire initiale
+demineralisation | déminéralisation
+cracked_tooth | dent fissurée, dent fêlée, fêlure coronaire
+craze_lines | fêlures amélaires, microfissures
+alveolar_fracture | fracture alvéolaire, fracture de l’os alvéolaire
+cusp_fracture | fracture cuspidienne, cuspide fracturée
+enamel_dentin_fracture | fracture amélo-dentinaire, fracture coronaire non compliquée
+complicated_crown_fracture | fracture coronaire compliquée, fracture coronaire avec exposition pulpaire
+crown_root_fracture | fracture corono-radiculaire
+crown_fracture | fracture coronaire
+root_fracture | fracture radiculaire, racine fracturée
+attrition | attrition
+abrasion | abrasion
+erosion | érosion
+non_carious_cervical_lesion | lésion cervicale non carieuse, LCNC
+abfraction | abfraction, lésion cervicale
+enamel_hypoplasia | hypoplasie de l’émail, hypoplasie
+fluorosis | fluorose
+dentin_hypersensitivity | sensibilité dentinaire, hypersensibilité dentinaire
+post_trauma_pulpal_discoloration | dyschromie pulpaire après traumatisme, dent grise
+pulp_exposure | exposition pulpaire, pulpe exposée
+existing_glass_ionomer | restauration au verre ionomère, verre ionomère
+existing_temporary_filling | obturation provisoire, restauration provisoire
+existing_overlay | overlay
+existing_onlay | onlay
+bridge_abutment | pilier de bridge, dent pilier
+bridge_pontic | inter de bridge, élément intermédiaire
+implant_crown | couronne sur implant, couronne implantaire
+temporary_crown | couronne provisoire, couronne transitoire
+post_and_crown | tenon et couronne, couronne sur tenon
+intact_restoration | restauration intègre, restauration fonctionnelle
+defective_restoration | restauration défectueuse, obturation défectueuse
+fractured_restoration | restauration fracturée, obturation cassée
+lost_restoration | restauration perdue, restauration descellée
+marginal_defect | défaut marginal, hiatus, percolation
+restoration_overhang | débordement de restauration, débordement
+normal_pulp | pulpe normale, pulpe saine
+reversible_pulpitis | pulpite réversible
+irreversible_pulpitis_symptomatic | pulpite irréversible symptomatique, pulpite aiguë
+irreversible_pulpitis_asymptomatic | pulpite irréversible asymptomatique, pulpite chronique
+endo_treatment_started | traitement endodontique commencé mais non terminé, traitement canalaire inachevé
+pulp_calcification | calcification pulpaire, oblitération pulpaire
+pulp_stone | calcul pulpaire, pulpolithe
+internal_resorption | résorption radiculaire interne, résorption interne
+external_resorption | résorption radiculaire externe, résorption externe
+root_resorption | résorption radiculaire, résorption
+canal_obstruction | obstruction canalaire, canal obstrué
+incomplete_root_filling | obturation canalaire incomplète, sous-obturation
+retreatment_required | retraitement endodontique à envisager, retraitement canalaire
+perforation | perforation, perforation radiculaire
+separated_instrument | instrument endodontique fracturé, lime cassée
+normal_apical_tissues | tissus apicaux normaux, périapex sain
+symptomatic_apical_periodontitis | parodontite apicale symptomatique, parodontite apicale aiguë
+asymptomatic_apical_periodontitis | parodontite apicale asymptomatique, parodontite apicale chronique
+apical_periodontitis | parodontite apicale, desmodontite
+acute_apical_abscess | abcès apical aigu
+chronic_apical_abscess | abcès apical chronique, tractus fistuleux, fistule
+periapical_abscess | abcès péri-apical, abcès apical
+condensing_osteitis | ostéite condensante
+open_apex | apex ouvert, dent immature
+hypercementosis | hypercémentose
+endo_perio_lesion | lésion endo-parodontale, lésion endo-paro
+periodontal_health | santé parodontale, parodonte sain
+healthy_gingiva | gencive saine, gencives saines
+necrotizing_gingivitis | gingivite nécrosante, GUNA
+necrotizing_periodontitis | parodontite nécrosante
+gingivitis | gingivite
+gingival_bleeding | saignement gingival, gencives qui saignent
+bleeding_on_probing | saignement au sondage, saigne au sondage
+gingival_enlargement | augmentation de volume gingival, hypertrophie gingivale
+gingival_hyperplasia | hyperplasie gingivale
+clinical_attachment_loss | perte d’attache clinique, perte d’attache
+periodontitis | parodontite
+gingival_abscess | abcès gingival
+periodontal_abscess | abcès parodontal
+gingival_ulceration | ulcération gingivale
+gingival_lesion | lésion gingivale
+gingival_pigmentation | pigmentation gingivale
+furcation_involvement | atteinte de furcation, furcation
+suppuration | suppuration, du pus
+mucogingival_anomaly | anomalie mucogingivale, défaut mucogingival
+peri_implant_health | santé péri-implantaire, tissus péri-implantaires sains
+peri_implant_mucositis | mucosite péri-implantaire, mucosite
+peri_implantitis | péri-implantite, implantite
+crowding | encombrement dentaire, chevauchement
+spacing | espacement, diastème
+rotation | rotation, en rotation
+tilting | version, inclinaison
+buccal_displacement | déplacement vestibulaire, vestibulo-position
+lingual_displacement | déplacement lingual, déplacement palatin
+displacement | déplacement dentaire, déplacée
+intrusion | intrusion, ingression
+extrusion | égression, extrusion
+mesial_migration | migration mésiale, dérive mésiale
+distal_migration | migration distale, dérive distale
+crossbite | articulé croisé, occlusion croisée
+open_bite | béance, occlusion ouverte
+deep_bite | supraclusion, occlusion profonde
+traumatic_occlusion | occlusion traumatique, traumatisme occlusal
+occlusal_interference | interférence occlusale, contact prématuré, prématurité
+tooth_migration | migration dentaire, migration
+concussion | contusion dentaire, concussion
+subluxation | subluxation
+lateral_luxation | luxation latérale
+extrusive_luxation | luxation extrusive
+intrusive_luxation | luxation intrusive
+enamel_fracture | fracture amélaire, fracture de l’émail
+soft_tissue_trauma | traumatisme des tissus mous, lacération gingivale
+ankylosis | ankylose, résorption de remplacement
+percussion_sensitivity | sensibilité à la percussion, percussion douloureuse, sensibilité à la palpation apicale
+crown_replacement_required | couronne à remplacer, couronne à refaire
+crown_required | couronne à poser, couronne nécessaire
+root_canal_required | traitement canalaire à faire, dévitaliser
+extraction_required | à extraire, extraction nécessaire
+filling_required | obturation nécessaire, à obturer
+implant_required | implant à poser, implant nécessaire
+bridge_required | bridge à poser, bridge nécessaire
+veneer_required | facette nécessaire
+scaling_required | détartrage nécessaire
+sealant_required | scellement de sillons à faire
+periodontal_treatment_required | traitement parodontal nécessaire
+restoration_required | à soigner, à restaurer
+recurrent_caries | carie récurrente, carie secondaire
+deep_caries | carie profonde
+caries | carie
+cavity | cavité, lésion cavitaire
+fracture | fracture, dent cassée
+crown_defective | couronne défectueuse, couronne descellée
+retained_root | racine résiduelle, reliquat radiculaire
+avulsion | avulsion, expulsion complète
+extensive_destruction | dent délabrée
+pulpitis | pulpite
+necrosis | nécrose pulpaire
+periapical_lesion | lésion périapicale, granulome, radioclarté
+extracted | déjà extraite
+missing | dent absente, manquante
+impacted | incluse, dent enclavée
+abscess | abcès
+infection | infection
+mobility | mobilité, dent mobile
+sensitivity | sensibilité, sensible au froid
+pain | douleur, douloureuse
+tooth_wear | usure dentaire, usure
+discoloration | décoloration, tachée, dyschromie, coloration
+gingival_inflammation | inflammation gingivale, gencives enflammées
+periodontal_pocket | poche parodontale
+gingival_recession | récession gingivale
+bleeding | saignement
+swelling | gonflement
+plaque_calculus | plaque et tartre
+malposition | malposition
+existing_crown | couronne, ancienne couronne
+existing_bridge | bridge existant
+existing_implant | implant existant, implant dentaire
+existing_veneer | facette
+existing_root_canal | dent dévitalisée, traitement canalaire existant, dent déjà traitée endodontiquement, traitement endodontique antérieur
+existing_post | tenon, inlay core
+existing_inlay | inlay
+existing_amalgam | amalgame, restauration en amalgame
+existing_composite | composite, restauration en composite
+existing_sealant | scellement de sillons, scellement des sillons
+existing_deciduous | dent de lait, dent temporaire, dent déciduale
+existing_filling | obturation, ancienne obturation
+monitor | à surveiller
+follow_up | contrôle
+normal | rien à signaler, saine, présente et saine
+calculus | tartre
+plaque | accumulation de plaque dentaire, plaque
