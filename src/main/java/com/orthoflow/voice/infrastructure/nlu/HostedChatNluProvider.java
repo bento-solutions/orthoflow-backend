@@ -34,6 +34,15 @@ abstract class HostedChatNluProvider implements NluProvider {
     /** The model id to request from this vendor. */
     abstract String model();
 
+    /**
+     * Interpretation is on the doctor's critical path (a command waits for it), so a
+     * provider whose model thinks by default can turn that off here. Null: the request
+     * carries no reasoning setting, as before.
+     */
+    String reasoningEffort() {
+        return null;
+    }
+
     private VoiceProviderProperties.Vendor vendor() {
         return vendors.vendor(name());
     }
@@ -51,7 +60,7 @@ abstract class HostedChatNluProvider implements NluProvider {
             return NluInterpretation.unavailable(name(), name() + " NLU has no API key or model configured");
         }
         ChatCompletionClient.Result result = chat.complete(new ChatCompletionClient.Request(
-                vendor().base(),
+                vendor().chatBase(),
                 vendor().getApiKey().trim(),
                 model(),
                 // The JSON contract is restated in the system prompt, which is
@@ -60,7 +69,8 @@ abstract class HostedChatNluProvider implements NluProvider {
                 promptBuilder.userPrompt(request),
                 properties.getNlu().getMaxOutputTokens(),
                 true,
-                properties.getNlu().getTimeoutMs()));
+                properties.getNlu().getTimeoutMs(),
+                reasoningEffort()));
         if (!result.succeeded()) {
             return NluInterpretation.unavailable(name(), "NLU " + result.error());
         }

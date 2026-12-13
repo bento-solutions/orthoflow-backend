@@ -77,7 +77,7 @@ public class SessionSummaryClient {
         for (Route route : routes()) {
             ChatCompletionClient.Result result = chat.complete(new ChatCompletionClient.Request(
                     baseUrl(route), key(route), route.model(), systemPrompt, userPrompt,
-                    properties.getMaxOutputTokens(), false, properties.getTimeoutMs()));
+                    properties.getMaxOutputTokens(), false, properties.getTimeoutMs(), effort(route)));
             if (!result.succeeded()) {
                 log.warn("Session summary on {}:{} failed ({}) — trying the next route",
                         route.vendor(), route.model(), result.error());
@@ -109,6 +109,11 @@ public class SessionSummaryClient {
             return properties.getBaseUrl().replaceAll("/+$", "");
         }
         VoiceProviderProperties.Vendor vendor = vendors.vendor(route.vendor());
-        return vendor == null ? "" : vendor.base();
+        return vendor == null ? "" : vendor.chatBase();
+    }
+
+    private String effort(Route route) {
+        VoiceProviderProperties.Vendor vendor = vendors.vendor(route.vendor());
+        return vendor == null ? null : vendor.effort();
     }
 }

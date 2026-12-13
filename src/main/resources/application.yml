@@ -116,20 +116,30 @@ orthoflow:
     providers:
       require-data-protection: ${VOICE_REQUIRE_DATA_PROTECTION:true}
       allowed-regions: ${VOICE_ALLOWED_REGIONS:}
+      # reasoning-effort: how long a reasoning model thinks on the chat-shaped stages
+      # (consultation reading, summary): low | medium | high, off (DeepSeek: no thinking),
+      # empty = the vendor's default. Measured 2026-12-13 (docs/CONSULTATION.md §5):
+      # DeepSeek V4 Flash with thinking off read the test consultations as well as with
+      # it on, in 3.5 s instead of 8-20 s, and never ran out of tokens.
       gemini:
         api-key: ${VOICE_GEMINI_API_KEY:}
         data-protected: ${VOICE_GEMINI_DATA_PROTECTED:false}
         region: ${VOICE_GEMINI_REGION:}
+        # Gemini as a route of the chat-shaped stages ("gemini:gemini-3.5-flash" in a chain).
+        chat-base-url: ${VOICE_GEMINI_CHAT_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+        reasoning-effort: ${VOICE_GEMINI_REASONING_EFFORT:low}
       groq:
         api-key: ${VOICE_GROQ_API_KEY:}
         base-url: ${VOICE_GROQ_BASE_URL:https://api.groq.com/openai/v1}
         data-protected: ${VOICE_GROQ_DATA_PROTECTED:false}
         region: ${VOICE_GROQ_REGION:US}
+        reasoning-effort: ${VOICE_GROQ_REASONING_EFFORT:}
       deepseek:
         api-key: ${VOICE_DEEPSEEK_API_KEY:}
         base-url: ${VOICE_DEEPSEEK_BASE_URL:https://api.deepseek.com}
         data-protected: ${VOICE_DEEPSEEK_DATA_PROTECTED:false}
         region: ${VOICE_DEEPSEEK_REGION:CN}
+        reasoning-effort: ${VOICE_DEEPSEEK_REASONING_EFFORT:off}
       assemblyai:
         api-key: ${VOICE_ASSEMBLYAI_API_KEY:}
         data-protected: ${VOICE_ASSEMBLYAI_DATA_PROTECTED:false}

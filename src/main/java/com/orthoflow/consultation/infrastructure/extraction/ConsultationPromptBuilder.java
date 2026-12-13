@@ -107,7 +107,8 @@ public final class ConsultationPromptBuilder {
                 20. Réponds TOUJOURS avec toutes les clés du FORMAT, même sans rien à y mettre (liste vide [] ou null). \
                 Relis toute la transcription jusqu'à la fin avant de répondre : le plan de soins et le rendez-vous \
                 viennent souvent en dernier.
-                21. Si un nom est épelé ou précisé (« avec un C », « A, C, H, R, A, F »), écris-le avec cette orthographe.
+                21. Si un nom est épelé ou précisé (« avec un C », « A, C, H, R, A, F », « avec deux n »), écris-le \
+                avec cette orthographe (« Hadad avec deux d » → Haddad).
                 22. chartMentions : un constat sur une dent précise dit pendant l'examen (« dent 16 carie occlusale », \
                 « la 45 est couronnée ») va ici, jamais dans medicalHistory. teeth : numéros FDI séparés par des \
                 virgules, finding : le constat en quelques mots, quote : l'extrait qui cite la dent.
@@ -115,6 +116,15 @@ public final class ConsultationPromptBuilder {
                 en espèces », « voilà les 300 »). amount : le montant en dirhams, method parmi CASH (espèces), CARD \
                 (carte), CHEQUE, BANK_TRANSFER (virement), sinon null. Un prix annoncé pour un acte n'est pas un \
                 paiement. La quote doit contenir le montant.
+                24. La reconnaissance vocale déforme des mots. Dans les valeurs et les libellés (value, substance, \
+                label, detail, finding, notes), écris le terme juste quand le contexte dentaire ou médical le rend \
+                évident : « para cétamol » → paracétamol, « levo thyrox » → Levothyrox, « carri » → carie, \
+                « amalgamme » → amalgame, « dans 24 » ou « dans vingt-quatre » → dent 24. Ce n'est pas inventer : \
+                c'est le mot qui a été dit. La quote, elle, reste copiée telle quelle, fautes comprises. En cas de \
+                doute réel sur le mot, garde-le tel qu'il a été transcrit.
+                25. Ne laisse rien de côté : chaque dent citée avec un constat, chaque antécédent, médicament, \
+                allergie, acte du plan et montant dit pour le patient a sa ligne. Un détail oublié coûte plus cher \
+                au dentiste qu'une ligne en trop, qu'il peut retirer à la validation.
 
                 FORMAT (JSON uniquement, ces clés exactement)
                 {

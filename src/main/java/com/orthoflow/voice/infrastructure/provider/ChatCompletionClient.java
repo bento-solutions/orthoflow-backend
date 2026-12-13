@@ -59,8 +59,17 @@ public class ChatCompletionClient {
         }
     }
 
+    /**
+     * @param reasoningEffort null for the vendor's default; {@code off} turns DeepSeek's thinking
+     *                        off; anything else is sent as {@code reasoning_effort}
+     */
     public record Request(String baseUrl, String apiKey, String model, String system, String user,
-                          int maxTokens, boolean json, long timeoutMs) {}
+                          int maxTokens, boolean json, long timeoutMs, String reasoningEffort) {
+        public Request(String baseUrl, String apiKey, String model, String system, String user,
+                       int maxTokens, boolean json, long timeoutMs) {
+            this(baseUrl, apiKey, model, system, user, maxTokens, json, timeoutMs, null);
+        }
+    }
 
     public Result complete(Request request) {
         try {
@@ -71,6 +80,13 @@ public class ChatCompletionClient {
             body.put("temperature", 0);
             if (request.json()) {
                 body.put("response_format", Map.of("type", "json_object"));
+            }
+            String effort = request.reasoningEffort() == null ? "" : request.reasoningEffort().trim().toLowerCase(java.util.Locale.ROOT);
+            if (effort.equals("off")) {
+                // DeepSeek's switch: answer at once, no thinking tokens at all.
+                body.put("thinking", Map.of("type", "disabled"));
+            } else if (!effort.isEmpty()) {
+                body.put("reasoning_effort", effort);
             }
             body.put("messages", List.of(
                     Map.of("role", "system", "content", request.system()),
@@ -92,7 +108,15 @@ public class ChatCompletionClient {
             }
 
             JsonNode root = objectMapper.readTree(response.body());
-            String text = root.path("choices").path(0).path("message").path("content").asText("");
+            JsonNode choice = root.path("choices").path(0);
+            String text = choice.path("message").path("content").asText("");
+            if (request.json() && "length".equals(choice.path("finish_reason").asText(""))) {
+                // Out of tokens, usually while thinking: a JSON answer cut short is never the whole
+                // answer, even when what is there happens to parse.
+                log.warn("Chat completion ({}) stopped at max_tokens={} — raise the stage's max output tokens "
+                        + "or lower the vendor's reasoning effort", request.model(), request.maxTokens());
+                return Result.failed("length");
+            }
             // Reasoning models on some hosts inline their thinking; it is never
             // part of the answer.
             text = text.replaceAll("(?s)<think>.*?</think>", "").trim();

@@ -48,7 +48,10 @@ public class VoiceProviderProperties {
      */
     private java.util.List<String> allowedRegions = new java.util.ArrayList<>();
 
-    private final Vendor gemini = new Vendor("https://generativelanguage.googleapis.com/v1beta", this);
+    private final Vendor gemini = new Vendor("https://generativelanguage.googleapis.com/v1beta",
+            // Gemini's OpenAI-compatible surface, so it can be a route of the chat-shaped stages
+            // (consultation reading, summary) beside DeepSeek and Groq.
+            "https://generativelanguage.googleapis.com/v1beta/openai", this);
     private final Vendor groq = new Vendor("https://api.groq.com/openai/v1", this);
     private final Vendor deepseek = new Vendor("https://api.deepseek.com", this);
     /**
@@ -77,13 +80,32 @@ public class VoiceProviderProperties {
         private boolean dataProtected = false;
         /** Where this vendor processes what it is sent (an operator attestation), for example EU, US, CN. */
         private String region = "";
+        /**
+         * The OpenAI-compatible {@code /chat/completions} root, when it differs from {@link #baseUrl}
+         * (Gemini's native API and its chat-shaped one live at different paths). No trailing slash.
+         */
+        private String chatBaseUrl;
+        /**
+         * How hard a reasoning model thinks before it answers, sent as {@code reasoning_effort}
+         * ({@code low}, {@code medium}, {@code high}…), or {@code off} for DeepSeek's switch that
+         * turns thinking off. Empty: the vendor's own default. Measured on DeepSeek V4 Flash
+         * (docs/CONSULTATION.md §5): its default thinks for up to 5 000 tokens on a consultation,
+         * which a 2 200-token answer budget cuts off; {@code low} keeps the accuracy at half the
+         * tokens and time.
+         */
+        private String reasoningEffort = "";
 
         @lombok.Getter(lombok.AccessLevel.NONE)
         @lombok.Setter(lombok.AccessLevel.NONE)
         private final VoiceProviderProperties owner;
 
         public Vendor(String baseUrl, VoiceProviderProperties owner) {
+            this(baseUrl, null, owner);
+        }
+
+        public Vendor(String baseUrl, String chatBaseUrl, VoiceProviderProperties owner) {
             this.baseUrl = baseUrl;
+            this.chatBaseUrl = chatBaseUrl;
             this.owner = owner;
         }
 
@@ -111,6 +133,16 @@ public class VoiceProviderProperties {
 
         public String base() {
             return baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        }
+
+        /** Where {@code /chat/completions} is: {@link #chatBaseUrl} if set, otherwise {@link #base()}. */
+        public String chatBase() {
+            return chatBaseUrl == null || chatBaseUrl.isBlank() ? base() : chatBaseUrl.replaceAll("/+$", "");
+        }
+
+        /** {@link #reasoningEffort}, trimmed; null when the vendor's default applies. */
+        public String effort() {
+            return reasoningEffort == null || reasoningEffort.isBlank() ? null : reasoningEffort.trim();
         }
     }
 
