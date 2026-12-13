@@ -65,7 +65,7 @@ services:
       JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-240}
       JWT_MAX_SESSION_MINUTES: ${JWT_MAX_SESSION_MINUTES:-720}
       FRONTEND_URL: ${FRONTEND_URL:-https://ortho.crmbento.com}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://ortho.crmbento.com}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://ortho.crmbento.com,https://dental.crmbento.com,https://lportho.crmbento.com}
       # /auth/register is public (it creates the first account). Keep this
       # true so it ONLY creates that first account (as ADMIN); every account
       # after needs an authenticated ADMIN. false = fully open self-service.
