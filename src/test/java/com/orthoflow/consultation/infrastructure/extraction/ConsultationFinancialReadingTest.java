@@ -79,11 +79,16 @@ class ConsultationFinancialReadingTest {
     }
 
     @Test
-    void anAmountSaidOnlyInWordsCannotBeCheckedAndIsLeftToTheDoctor() {
-        ConsultationDraft draft = read("""
+    void anAmountSaidInWordsIsCheckedLikeOneInFigures() {
+        // The quote says "deux mille": 2000 is what was said, 3000 is not.
+        ConsultationDraft kept = read("""
                 [{"amount": 2000, "method": null, "quote": "je vous donnerai le reste la prochaine fois, deux mille"}]""", "[]");
+        ConsultationDraft wrong = read("""
+                [{"amount": 3000, "method": null, "quote": "je vous donnerai le reste la prochaine fois, deux mille"}]""", "[]");
 
-        assertThat(draft.payments()).isEmpty();
+        assertThat(kept.payments()).extracting(ConsultationDraft.Payment::amount)
+                .containsExactly(new java.math.BigDecimal("2000"));
+        assertThat(wrong.payments()).isEmpty();
     }
 
     @Test

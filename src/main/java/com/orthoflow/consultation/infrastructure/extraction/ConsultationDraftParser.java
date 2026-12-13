@@ -203,6 +203,8 @@ public final class ConsultationDraftParser {
                 Set<String> said = new java.util.HashSet<>();
                 java.util.regex.Matcher m = TOOTH_IN_TEXT.matcher(quote);
                 while (m.find()) said.add(m.group(1));
+                // "la quarante-six absente": a tooth said in words is said too.
+                for (long n : FrenchNumbers.spoken(TranscriptText.normalize(quote))) said.add(Long.toString(n));
                 if (!said.containsAll(List.of(teeth.split(",")))) { dropped++; continue; }
             }
             out.add(new ChartMention(teeth, finding, quote));
@@ -433,9 +435,10 @@ public final class ConsultationDraftParser {
     /**
      * Money handed over during the consultation. Held to more than the other claims, because a
      * validated one becomes a receipt in the patient's account: the quote must be in the
-     * transcript <em>and say the amount in figures</em> — a price quoted for a later act
+     * transcript <em>and say the amount</em> — a price quoted for a later act
      * ("le détartrage, c'est 300") is not a payment, and the model is told so, but only a quote
-     * that carries the number can be checked at all. An amount said only in words is dropped:
+     * that carries the number can be checked at all. The number may be in figures or in words
+     * ("trois cents", read by {@link FrenchNumbers}); one the quote does not say is dropped and
      * the doctor records it by hand.
      */
     private List<ConsultationDraft.Payment> payments(JsonNode array) {
