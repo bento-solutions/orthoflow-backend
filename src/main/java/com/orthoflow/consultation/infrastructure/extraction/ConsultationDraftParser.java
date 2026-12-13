@@ -339,7 +339,23 @@ public final class ConsultationDraftParser {
         }
     }
 
+    /** The title a dentist greets a patient with, which says the gender though the letter is not in it. */
+    private static final Pattern FEMALE_TITLE = Pattern.compile("\\b(?:madame|mademoiselle|mme|mlle|mrs|ms|miss)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern MALE_TITLE = Pattern.compile("\\b(?:monsieur|mr|sir)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     private Quoted<String> gender(JsonNode node) {
+        if (node != null && !node.isMissingNode() && !node.isNull()) {
+            // "madame" alone backs F: the quote check wants the value's own words, and "F" is never said.
+            // A title of the other gender still fails below and is dropped.
+            String value = node.path("value").asText("").trim().toUpperCase(Locale.ROOT);
+            String quote = node.path("quote").asText("").trim();
+            Pattern title = value.equals("F") ? FEMALE_TITLE : value.equals("M") ? MALE_TITLE : null;
+            if (title != null && title.matcher(quote).find() && TranscriptText.isSupported(quote, normalizedTranscript)) {
+                return new Quoted<>(value, clip(quote, MAX_QUOTE));
+            }
+        }
         Quoted<String> q = quoted(node);
         if (q == null) return null;
         String value = q.value().toUpperCase(Locale.ROOT);

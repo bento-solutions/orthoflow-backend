@@ -139,6 +139,26 @@ class ConsultationDraftParserTest {
     }
 
     @Test
+    void aTitleSaysTheGenderAndOneOfTheOtherGenderDoesNot() {
+        // The live audit of 13 Dec: DeepSeek quoted "madame" alone for F, and the check that wants the
+        // value's own words in a short quote dropped it every time.
+        String transcript = "bonjour madame installez-vous qu'est-ce qui vous amène";
+        String answer = complete("""
+                {"patient": {"gender": {"value": "F", "quote": "madame"}}}""");
+        var kept = ConsultationDraftParser.parse(answer, transcript, CATALOG, TODAY, "deepseek:test");
+        assertThat(kept.draft().patient().gender().value()).isEqualTo("F");
+        assertThat(kept.dropped()).isZero();
+
+        var wrong = ConsultationDraftParser.parse(complete("""
+                {"patient": {"gender": {"value": "M", "quote": "madame"}}}"""), transcript, CATALOG, TODAY, "deepseek:test");
+        assertThat(wrong.draft().patient().gender()).isNull();
+
+        var unsaid = ConsultationDraftParser.parse(complete("""
+                {"patient": {"gender": {"value": "M", "quote": "monsieur"}}}"""), transcript, CATALOG, TODAY, "deepseek:test");
+        assertThat(unsaid.draft().patient().gender()).isNull();
+    }
+
+    @Test
     void valuesOfTheWrongKindAreDroppedNotRepaired() {
         ConsultationDraft draft = parse("""
                 {"patient": {
