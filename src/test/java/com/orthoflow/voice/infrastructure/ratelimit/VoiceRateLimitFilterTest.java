@@ -171,4 +171,19 @@ class VoiceRateLimitFilterTest {
         }
         // If the slot had leaked, the second and third would have been answered 429 instead.
     }
+
+    @Test
+    void theLiveStreamTheSpokenAnswersAndTheWholeRecordingHaveTheirOwnCeilings() throws Exception {
+        VoiceRateLimitProperties.Limit one = new VoiceRateLimitProperties.Limit(1, 100, 0);
+        props.setRealtime(one);
+        props.setSpeak(one);
+        props.setRetranscribe(one);
+        for (String path : List.of("/voice/realtime-token", "/voice/speak", "/consultations/" + UUID.randomUUID() + "/retranscribe")) {
+            AtomicInteger reached = new AtomicInteger();
+            run(post(path), reached);
+            MockHttpServletResponse second = run(post(path), reached);
+            assertThat(reached.get()).as(path).isEqualTo(1);
+            assertThat(second.getStatus()).as(path).isEqualTo(429);
+        }
+    }
 }

@@ -21,6 +21,10 @@ import java.util.UUID;
  */
 public final class ConsultationPromptBuilder {
 
+    /** Written by the browser in front of each sentence once the recording has told the voices apart. */
+    private static final java.util.regex.Pattern SPEAKER_MARK =
+            java.util.regex.Pattern.compile("(?m)^(Médecin|Autre) : ");
+
     private ConsultationPromptBuilder() {
     }
 
@@ -192,6 +196,11 @@ public final class ConsultationPromptBuilder {
                 .append(today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.FRENCH)).append(").\n");
         if (truncated) {
             sb.append("Le début de la conversation est omis : seule la partie la plus récente est fournie.\n");
+        }
+        if (SPEAKER_MARK.matcher(transcript).find()) {
+            sb.append("Chaque réplique commence par qui parle : « Médecin : » (le dentiste) ou « Autre : » (le patient, ")
+                    .append("une assistante ou un accompagnant). Un constat, un acte ou une dent cités par « Autre » ne sont ni ")
+                    .append("des chartMentions ni le treatmentPlan. Ne recopie pas ces mentions dans les quote.\n");
         }
         sb.append("<transcription>\n").append(transcript).append("\n</transcription>");
         return sb.toString();

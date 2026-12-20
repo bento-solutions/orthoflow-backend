@@ -72,6 +72,8 @@ public class SpeechToTextService {
 
     private static final Pattern PATIENT_SEGMENT = Pattern.compile("^\\s*patient\\b", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern NUMBER = Pattern.compile("\\d");
+
     private final SpeechToTextProperties properties;
     private final List<TranscriptionProvider> providers;
     private final Map<String, Long> cooldownUntil = new ConcurrentHashMap<>();
@@ -151,6 +153,20 @@ public class SpeechToTextService {
      * @param prompt   optional bias text (names, clinical terms), or null
      */
     public TranscriptionResponse transcribe(MultipartFile audio, String language, String prompt) {
+        return transcribe(audio, language, prompt, false);
+    }
+
+    /** Two recognisers are there to compare, and the deployment wants it. */
+    public boolean secondReadingAvailable() {
+        return properties.isEnabled() && properties.isSecondReading() && chain().size() > 1;
+    }
+
+    /**
+     * @param check read a clip that carries a number a second time, for the doctor to be told where
+     *              the two differ. Only for a consultation whose commands wait for its end: it doubles
+     *              the wait
+     */
+    public TranscriptionResponse transcribe(MultipartFile audio, String language, String prompt, boolean check) {
         if (audio == null || audio.isEmpty()) {
             throw new ValidationException("No audio was received.");
         }
@@ -177,7 +193,8 @@ public class SpeechToTextService {
             throw new ValidationException("The uploaded recording could not be read.");
         }
 
-        long deadline = clock.getAsLong() + properties.getTotalBudgetMs();
+        long began = clock.getAsLong();
+        long deadline = began + properties.getTotalBudgetMs();
         String lastError = null;
         for (int i = 0; i < chain.size(); i++) {
             TranscriptionProvider provider = chain.get(i);
@@ -202,7 +219,10 @@ public class SpeechToTextService {
                     log.info("Speech-to-text answered by fallback '{}' ({})", provider.name(),
                             lastError != null ? "after " + lastError : "earlier providers cooling down");
                 }
-                return success(provider, result);
+                TranscriptionResponse answer = success(provider, result, (int) (clock.getAsLong() - began));
+                return check && properties.isSecondReading() && NUMBER.matcher(answer.text()).find()
+                        ? answer.withSecondText(secondReading(chain, provider, bytes, audio, language, prompt, deadline))
+                        : answer;
             }
 
             lastError = result.error();
@@ -237,7 +257,24 @@ public class SpeechToTextService {
         return until != null && clock.getAsLong() < until;
     }
 
-    private TranscriptionResponse success(TranscriptionProvider provider, TranscriptionResult result) {
+    /** The first other recogniser that answers, or null. Its failure changes nothing for the clip. */
+    private String secondReading(List<TranscriptionProvider> chain, TranscriptionProvider first, byte[] bytes,
+                                 MultipartFile audio, String language, String prompt, long deadline) {
+        for (TranscriptionProvider other : chain) {
+            if (other == first || isCooling(other)) continue;
+            if (clock.getAsLong() + MIN_ATTEMPT_BUDGET_MS > deadline) return null;
+            TranscriptionResult result = other.transcribe(bytes, filename(audio), audio.getContentType(), language, prompt);
+            if (result != null && result.error() == null) {
+                return result.text() == null || result.text().isBlank() ? null : result.text();
+            }
+            if (result != null && OVERLOAD_ERRORS.contains(result.error())) {
+                cooldownUntil.put(other.name(), clock.getAsLong() + OVERLOAD_COOLDOWN_MS);
+            }
+        }
+        return null;
+    }
+
+    private TranscriptionResponse success(TranscriptionProvider provider, TranscriptionResult result, int sttMs) {
         boolean noise = isSilenceHallucination(result.text());
         return TranscriptionResponse.builder()
                 .text(noise ? "" : result.text())
@@ -248,6 +285,7 @@ public class SpeechToTextService {
                 .model(result.model() != null ? result.model() : provider.model())
                 .language(result.language())
                 .durationSeconds(result.durationSeconds())
+                .sttMs(sttMs)
                 .build();
     }
 

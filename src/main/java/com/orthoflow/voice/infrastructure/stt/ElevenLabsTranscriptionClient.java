@@ -13,6 +13,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -78,34 +80,68 @@ public class ElevenLabsTranscriptionClient implements TranscriptionProvider {
         if (!isConfigured()) {
             return TranscriptionResult.ofError("stt-not-configured");
         }
+        Answer answer = post(audio, filename, contentType, languageOverride, model(), false, properties.getFallbackTimeoutMs());
+        return answer.error() != null ? TranscriptionResult.ofError(answer.error()) : parse(answer.body(), languageOverride);
+    }
+
+    /**
+     * A whole consultation, word by word, with whose voice each word is. No noise floor here: one
+     * drowned sentence in twenty minutes does not move the mean, and what is read goes to the doctor to
+     * validate.
+     *
+     * <p>The key terms are the clips' short list on purpose. Measured on a synthetic three-voice
+     * consultation, all 328 chart terms instead added nothing and turned a « péricoronarite » heard
+     * right into « péricoronarie ».
+     */
+    public RecordingTranscript transcribeRecording(byte[] audio, String filename, String contentType,
+                                                   String language, String model, int timeoutMs) {
+        if (!isConfigured()) {
+            return RecordingTranscript.ofError("stt-not-configured");
+        }
+        Answer answer = post(audio, filename, contentType, language, model, true, timeoutMs);
+        if (answer.error() != null) return RecordingTranscript.ofError(answer.error());
+        List<RecordingTranscript.Word> words = new ArrayList<>();
+        for (JsonNode word : answer.body().path("words")) {
+            if (!"word".equals(word.path("type").asText())) continue;
+            double start = word.path("start").asDouble(0);
+            words.add(new RecordingTranscript.Word(word.path("text").asText(""), start,
+                    word.path("end").asDouble(start), word.hasNonNull("speaker_id") ? word.get("speaker_id").asText() : null));
+        }
+        return new RecordingTranscript(words, null);
+    }
+
+    private record Answer(JsonNode body, String error) {}
+
+    private Answer post(byte[] audio, String filename, String contentType, String language, String model,
+                        boolean speakers, int timeoutMs) {
         try {
             String boundary = "----orthoflow" + Long.toHexString(System.nanoTime());
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(vendors.getElevenlabs().base() + "/v1/speech-to-text"))
-                    .timeout(Duration.ofMillis(properties.getFallbackTimeoutMs()))
+                    .timeout(Duration.ofMillis(timeoutMs))
                     .header("xi-api-key", apiKey())
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(
-                            body(boundary, audio, filename, contentType, languageOverride)))
+                            body(boundary, audio, filename, contentType, language, model, speakers)))
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
                 log.warn("ElevenLabs speech-to-text returned HTTP {} — body: {}",
                         response.statusCode(), truncate(response.body()));
-                return TranscriptionResult.ofError(errorTag(response.statusCode(), response.body()));
+                return new Answer(null, errorTag(response.statusCode(), response.body()));
             }
-            return parse(objectMapper.readTree(response.body()), languageOverride);
+            return new Answer(objectMapper.readTree(response.body()), null);
 
         } catch (HttpTimeoutException e) {
-            log.warn("ElevenLabs speech-to-text timed out after {} ms", properties.getFallbackTimeoutMs());
-            return TranscriptionResult.ofError("stt-timeout");
+            log.warn("ElevenLabs speech-to-text timed out after {} ms", timeoutMs);
+            return new Answer(null, "stt-timeout");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return TranscriptionResult.ofError("stt-interrupted");
+            return new Answer(null, "stt-interrupted");
         } catch (Exception e) {
             log.warn("ElevenLabs speech-to-text call failed: {}", e.toString());
-            return TranscriptionResult.ofError("stt-request-failed");
+            return new Answer(null, "stt-request-failed");
         }
     }
 
@@ -113,9 +149,10 @@ public class ElevenLabsTranscriptionClient implements TranscriptionProvider {
      * The browser's hint is not sent: the key terms are fixed clinical words, so nothing about the
      * patient can reach the vendor beside the audio itself.
      */
-    private byte[] body(String boundary, byte[] audio, String filename, String contentType, String language) {
+    private byte[] body(String boundary, byte[] audio, String filename, String contentType, String language,
+                        String model, boolean speakers) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        Multipart.field(body, boundary, "model_id", model());
+        Multipart.field(body, boundary, "model_id", model);
         String code = languageCode(language);
         if (code != null) {
             Multipart.field(body, boundary, "language_code", code);
@@ -124,6 +161,9 @@ public class ElevenLabsTranscriptionClient implements TranscriptionProvider {
         Multipart.field(body, boundary, "tag_audio_events", "false");
         Multipart.field(body, boundary, "timestamps_granularity", "word");
         Multipart.field(body, boundary, "temperature", "0");
+        if (speakers) {
+            Multipart.field(body, boundary, "diarize", "true");
+        }
         for (String term : ClinicalKeyTerms.forLanguage(language)) {
             Multipart.field(body, boundary, "keyterms", term);
         }
@@ -134,7 +174,7 @@ public class ElevenLabsTranscriptionClient implements TranscriptionProvider {
     }
 
     /** The two-letter code of what the browser asked for, else the configured hint, else null to detect. */
-    private String languageCode(String language) {
+    String languageCode(String language) {
         String wanted = language != null && !language.isBlank() ? language : properties.getLanguage();
         if (wanted == null || wanted.isBlank()) return null;
         String code = wanted.trim().toLowerCase(Locale.ROOT).split("[-_]")[0];

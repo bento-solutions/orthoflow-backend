@@ -1,6 +1,7 @@
 package com.orthoflow.voice.application.dto;
 
 import lombok.Builder;
+import lombok.With;
 
 /**
  * The transcript of one captured clip, on its way back to the browser's voice
@@ -27,5 +28,12 @@ public record TranscriptionResponse(
         /** Language Whisper detected for this clip, when it reported one. */
         String language,
         Double durationSeconds,
-        String error
+        String error,
+        /** ms from the clip's arrival here to its text, whichever recogniser answered. */
+        Integer sttMs,
+        /**
+         * The same clip read by a second recogniser, when one was asked ({@code check}) and the text
+         * carries a number: the browser compares the numbers. Null when nobody was asked or it failed.
+         */
+        @With String secondText
 ) {}

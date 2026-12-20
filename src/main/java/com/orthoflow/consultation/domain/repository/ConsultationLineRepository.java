@@ -10,11 +10,18 @@ import java.util.UUID;
 public interface ConsultationLineRepository {
     void saveAll(Collection<ConsultationTranscriptLine> lines);
 
-    /** In the order they were said. */
+    /** The lines heard while recording, in the order they were said. */
     List<ConsultationTranscriptLine> findByConsultation(UUID consultationId);
 
-    /** The sequence numbers already stored, so a resent line is not stored twice. */
+    /** The sentences read from the finished recording, in order; empty when it was not read again. */
+    List<ConsultationTranscriptLine> findRetranscribed(UUID consultationId);
+
+    /** Stores the sentences read from the recording in place of any read before. */
+    void replaceRetranscribed(UUID consultationId, Collection<ConsultationTranscriptLine> lines);
+
+    /** The sequence numbers of the live lines already stored, so a resent line is not stored twice. */
     Set<Integer> seqsOf(UUID consultationId);
 
+    /** Every line, live and retranscribed. */
     void deleteByConsultation(UUID consultationId);
 }

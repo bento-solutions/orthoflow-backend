@@ -1,6 +1,7 @@
 package com.orthoflow.consultation.infrastructure.adapter.persistence;
 
 import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine;
+import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine.Source;
 import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -25,7 +26,19 @@ public class ConsultationLineRepositoryAdapter implements ConsultationLineReposi
 
     @Override
     public List<ConsultationTranscriptLine> findByConsultation(UUID consultationId) {
-        return jpaRepository.findByConsultationIdOrderBySeqAsc(consultationId);
+        return jpaRepository.findByConsultationIdAndSourceOrderBySeqAsc(consultationId, Source.LIVE);
+    }
+
+    @Override
+    public List<ConsultationTranscriptLine> findRetranscribed(UUID consultationId) {
+        return jpaRepository.findByConsultationIdAndSourceOrderBySeqAsc(consultationId, Source.RETRANSCRIBED);
+    }
+
+    @Override
+    @Transactional
+    public void replaceRetranscribed(UUID consultationId, Collection<ConsultationTranscriptLine> lines) {
+        jpaRepository.deleteBySource(consultationId, Source.RETRANSCRIBED);
+        jpaRepository.saveAll(lines);
     }
 
     @Override

@@ -150,6 +150,27 @@ public class SpeechToTextProperties {
      */
     private double elevenlabsMinLogprob = -0.5;
 
+    /**
+     * Words on screen while they are being said, streamed from the browser to ElevenLabs with a
+     * single-use token. Display only, whatever is streamed: measured on the same clips, the live
+     * model keeps fewer tooth numbers in noise than the clips do (82 of 108 against 93) and writes
+     * more wrong ones (11 against 6), so commands keep coming from the clips. Billed as long as the
+     * stream is open, on top of the clips.
+     */
+    private boolean liveText = false;
+
+    private String elevenlabsLiveModel = "scribe_v3_live";
+
+    /** The vendor closes a live stream after this long; the browser opens another if it is still needed. */
+    private int liveMaxSessionSeconds = 1800;
+
+    /**
+     * For a consultation whose commands wait for its end: a clip that carries a number is read by a
+     * second recogniser too, and the doctor is told at review where the two heard different numbers.
+     * A recogniser's own confidence does not show a wrong tooth; a second one showed 5 of 6.
+     */
+    private boolean secondReading = false;
+
     /** Budget for the primary's attempt, including its own model fallback. */
     private int timeoutMs = 9000;
 

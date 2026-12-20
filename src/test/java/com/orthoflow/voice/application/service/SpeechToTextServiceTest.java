@@ -251,4 +251,37 @@ class SpeechToTextServiceTest {
         assertThat(SpeechToTextService.isSilenceHallucination("OK")).isFalse();
         assertThat(SpeechToTextService.isSilenceHallucination("dent 16, carie")).isFalse();
     }
+
+    @Test
+    void aClipWithANumberIsReadTwiceOnlyWhenAskedAndSwitchedOn() {
+        properties.setEnabled(true);
+        when(client.transcribe(any(), any(), any(), any(), any())).thenReturn(TranscriptionResult.ofText("Dent 16, carie", null, "fr", 1.0, "m"));
+        lenient().when(otherProvider.transcribe(any(), any(), any(), any(), any())).thenReturn(TranscriptionResult.ofText("Dent 6, carie", null, "fr", 1.0, "m"));
+
+        assertThat(service.transcribe(clip(new byte[] {1}), "fr", null, true).secondText()).isNull();
+        properties.setSecondReading(true);
+        assertThat(service.transcribe(clip(new byte[] {1}), "fr", null).secondText()).isNull();
+        verify(otherProvider, never()).transcribe(any(), any(), any(), any(), any());
+
+        TranscriptionResponse read = service.transcribe(clip(new byte[] {1}), "fr", null, true);
+        assertThat(read.text()).isEqualTo("Dent 16, carie");
+        assertThat(read.secondText()).isEqualTo("Dent 6, carie");
+        assertThat(read.sttMs()).isNotNull();
+    }
+
+    @Test
+    void theSecondReadingIsSkippedWithoutANumberAndItsFailureChangesNothing() {
+        properties.setEnabled(true);
+        properties.setSecondReading(true);
+        when(client.transcribe(any(), any(), any(), any(), any())).thenReturn(TranscriptionResult.ofText("Bonjour docteur", null, "fr", 1.0, "m"));
+        assertThat(service.transcribe(clip(new byte[] {1}), "fr", null, true).secondText()).isNull();
+        verify(otherProvider, never()).transcribe(any(), any(), any(), any(), any());
+
+        when(client.transcribe(any(), any(), any(), any(), any())).thenReturn(TranscriptionResult.ofText("Dent 16", null, "fr", 1.0, "m"));
+        when(otherProvider.transcribe(any(), any(), any(), any(), any())).thenReturn(TranscriptionResult.ofError("stt-timeout"));
+        TranscriptionResponse read = service.transcribe(clip(new byte[] {1}), "fr", null, true);
+        assertThat(read.error()).isNull();
+        assertThat(read.text()).isEqualTo("Dent 16");
+        assertThat(read.secondText()).isNull();
+    }
 }

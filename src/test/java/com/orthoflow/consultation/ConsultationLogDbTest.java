@@ -1,6 +1,10 @@
 package com.orthoflow.consultation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.orthoflow.consultation.application.dto.ConsultationLogResponse;
 import com.orthoflow.consultation.application.dto.ConsultationResponse;
@@ -8,8 +12,19 @@ import com.orthoflow.consultation.application.dto.StartConsultationRequest;
 import com.orthoflow.consultation.application.dto.TranscriptRequest;
 import com.orthoflow.consultation.application.service.ConsultationLogService;
 import com.orthoflow.consultation.application.service.ConsultationService;
+import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine;
+import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
+import com.orthoflow.consultation.application.service.ConsultationRetranscriptionService;
+import com.orthoflow.consultation.infrastructure.extraction.ConsultationExtractionProperties;
+import com.orthoflow.storage.application.service.FileService;
+import com.orthoflow.storage.domain.model.StoredFile;
 import com.orthoflow.testsupport.PostgresTestSupport;
 import com.orthoflow.testsupport.SpringDbTest;
+import com.orthoflow.voice.infrastructure.stt.ElevenLabsTranscriptionClient;
+import com.orthoflow.voice.infrastructure.stt.RecordingTranscript;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import java.io.ByteArrayInputStream;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +32,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * The consultation log against the real schema: the migration, the entity's
@@ -31,6 +49,14 @@ class ConsultationLogDbTest extends SpringDbTest {
     private ConsultationService consultations;
     @Autowired
     private ConsultationLogService logs;
+    @Autowired
+    private ConsultationLineRepository lines;
+    @Autowired
+    private PlatformTransactionManager transactions;
+    @Autowired
+    private EntityManagerFactory entityManagers;
+    @Autowired
+    private EntityManager entityManager;
 
     private JdbcTemplate jdbc;
     private UUID practice;
@@ -107,6 +133,67 @@ class ConsultationLogDbTest extends SpringDbTest {
         List<ConsultationLogResponse.Line> lines = logs.log(c.id()).lines();
         assertThat(lines).extracting(ConsultationLogResponse.Line::verdict).containsExactly("acted", "heard");
         assertThat(lines.get(0).latencyMs()).isEqualTo(420);
+    }
+
+    private ConsultationTranscriptLine again(UUID consultation, int seq, String text) {
+        return ConsultationTranscriptLine.builder().consultationId(consultation).seq(seq).spokenAt(OffsetDateTime.now())
+                .recordedAt(OffsetDateTime.now()).phase(ConsultationTranscriptLine.Phase.EXAMINATION).text(text)
+                .source(ConsultationTranscriptLine.Source.RETRANSCRIBED).speaker(ConsultationTranscriptLine.Speaker.DOCTOR).build();
+    }
+
+    @Test
+    void theSentencesReadAgainSitBesideTheLiveOnesAndAreErasedWithThem() {
+        ConsultationResponse c = started();
+        logs.record(c.id(), List.of(line(0, null, "dans seize qui rit", "EXAMINATION")));
+
+        lines.replaceRetranscribed(c.id(), List.of(again(c.id(), 0, "Dent 16"), again(c.id(), 1, "carie")));
+        lines.replaceRetranscribed(c.id(), List.of(again(c.id(), 0, "Dent 16, carie")));
+        // The browser resends its line: the other 0 must not hide it, nor be taken for it.
+        logs.record(c.id(), List.of(line(0, null, "dans seize qui rit", "EXAMINATION"), line(1, null, "Merci", "EXAMINATION")));
+
+        ConsultationLogResponse log = logs.log(c.id());
+        assertThat(log.lines()).extracting(ConsultationLogResponse.Line::text).containsExactly("dans seize qui rit", "Merci");
+        assertThat(log.retranscribed()).extracting(ConsultationLogResponse.Line::text).containsExactly("Dent 16, carie");
+        assertThat(log.retranscribed()).extracting(ConsultationLogResponse.Line::speaker).containsExactly("DOCTOR");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM consultation_transcript_lines WHERE consultation_id = ? AND practice_id = ?",
+                Integer.class, c.id(), practice)).isEqualTo(3);
+
+        consultations.abandon(c.id());
+
+        assertThat(count(c.id())).isZero();
+    }
+
+    /** As a web request runs it: one persistence context open for the whole call, which remembers the consultation. */
+    @Test
+    void aConsultationDiscardedWhileItsRecordingIsReadGetsNothingWritten() {
+        ConsultationResponse c = started();
+        UUID file = UUID.randomUUID();
+        jdbc.update("INSERT INTO files (id, practice_id, owner_type, owner_id, original_name, storage_key, content_type, size_bytes, sha256) "
+                + "VALUES (?, ?, 'CONSULTATION_AUDIO', ?, 'c.webm', ?, 'audio/webm', 3, 'x')", file, practice, c.id(), "k/" + file);
+        jdbc.update("UPDATE consultations SET audio_file_id = ? WHERE id = ?", file, c.id());
+        FileService files = mock(FileService.class);
+        when(files.require(any(), any())).thenReturn(StoredFile.builder().id(file).contentType("audio/webm").originalName("c.webm").build());
+        when(files.open(any())).thenReturn(new ByteArrayInputStream(new byte[] {1}));
+        ElevenLabsTranscriptionClient recogniser = mock(ElevenLabsTranscriptionClient.class);
+        when(recogniser.isConfigured()).thenReturn(true);
+        when(recogniser.transcribeRecording(any(), any(), any(), any(), any(), anyInt())).thenAnswer(call -> {
+            jdbc.update("UPDATE consultations SET status = 'ABANDONED' WHERE id = ?", c.id());
+            return new RecordingTranscript(List.of(new RecordingTranscript.Word("Bonjour", 0, 1, "speaker_0")), null);
+        });
+        ConsultationExtractionProperties on = new ConsultationExtractionProperties();
+        on.setEnabled(true);
+        on.getRetranscribe().setEnabled(true);
+        var service = new ConsultationRetranscriptionService(consultations, lines, on, files, recogniser, transactions, entityManager);
+
+        EntityManagerHolder request = new EntityManagerHolder(entityManagers.createEntityManager());
+        TransactionSynchronizationManager.bindResource(entityManagers, request);
+        try {
+            assertThat(service.retranscribe(c.id()).error()).isEqualTo("no-recording");
+        } finally {
+            TransactionSynchronizationManager.unbindResource(entityManagers);
+            request.getEntityManager().close();
+        }
+        assertThat(count(c.id())).isZero();
     }
 
     @Test

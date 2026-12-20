@@ -74,5 +74,9 @@ public class TranscriptRequest {
 
         @Min(0)
         private Integer latencyMs;
+
+        /** ms the recogniser took on it, as the server told the browser. */
+        @Min(0)
+        private Integer sttMs;
     }
 }

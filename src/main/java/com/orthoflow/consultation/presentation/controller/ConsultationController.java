@@ -8,14 +8,18 @@ import com.orthoflow.consultation.application.dto.ConsultationDocumentRequest;
 import com.orthoflow.consultation.application.dto.ConsultationLogResponse;
 import com.orthoflow.consultation.application.dto.ConsultationResponse;
 import com.orthoflow.consultation.application.dto.ExtractionResponse;
+import com.orthoflow.consultation.application.dto.RetranscriptionResponse;
 import com.orthoflow.consultation.application.dto.StartConsultationRequest;
 import com.orthoflow.consultation.application.dto.TranscriptRequest;
 import com.orthoflow.consultation.application.service.ConsultationAudioService;
 import com.orthoflow.consultation.application.service.ConsultationCommitService;
 import com.orthoflow.consultation.application.service.ConsultationDocumentService;
 import com.orthoflow.consultation.application.service.ConsultationLogService;
+import com.orthoflow.consultation.application.service.ConsultationRetranscriptionService;
 import com.orthoflow.consultation.application.service.ConsultationService;
 import com.orthoflow.messaging.application.service.DocumentWhatsAppService;
+import com.orthoflow.voice.application.service.RealtimeTranscriptionService;
+import com.orthoflow.voice.application.service.SpeechToTextService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +60,9 @@ public class ConsultationController {
     private final CurrentUserProvider currentUserProvider;
     private final ConsultationDocumentService documentService;
     private final DocumentWhatsAppService documentWhatsApp;
+    private final ConsultationRetranscriptionService retranscriptionService;
+    private final RealtimeTranscriptionService realtimeService;
+    private final SpeechToTextService speechToTextService;
 
     /**
      * The report or the assistant's sheet as a PDF in the shared frame. The report is also kept in
@@ -92,7 +99,9 @@ public class ConsultationController {
     /** Whether to offer the feature, and whether a model reads the conversation. */
     @GetMapping("/config")
     public ConsultationConfigResponse config() {
-        return consultationService.config();
+        ConsultationConfigResponse config = consultationService.config();
+        return config.with(retranscriptionService.available(), config.enabled() && realtimeService.available(),
+                config.enabled() && speechToTextService.secondReadingAvailable());
     }
 
     @PostMapping
@@ -165,6 +174,17 @@ public class ConsultationController {
                                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime startedAt,
                                             @RequestParam(required = false) Long durationMs) {
         return audioService.store(id, file, startedAt, durationMs, currentUserProvider.requireUserId());
+    }
+
+    /**
+     * Reads the recording just sent again as one piece, with who said what, for the analysis that
+     * follows. Answers 200 with an {@code error} when it cannot: the live lines are used instead.
+     * Rate-limited per user: it sends the whole recording to a paid recogniser.
+     */
+    @PostMapping("/{id}/retranscribe")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    public RetranscriptionResponse retranscribe(@PathVariable UUID id) {
+        return retranscriptionService.retranscribe(id);
     }
 
     /** The recording, to listen to beside the timestamped transcript. Never cached by a shared proxy. */

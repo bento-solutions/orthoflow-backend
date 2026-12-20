@@ -38,15 +38,22 @@ public record ConsultationLogResponse(
         OffsetDateTime completedAt,
         boolean transcriptKept,
         List<Line> lines,
+        /**
+         * The sentences read from the finished recording, with who said them; empty when it was not
+         * read again. Where they cover the conversation, they are what the proposals were read from.
+         */
+        List<Line> retranscribed,
         List<VoiceCommandAuditResponse> commands,
         JsonNode reviewed,
         String report,
         /** The recording of the conversation, when one is kept; a line's {@code at} minus its start is where it is. */
         ConsultationAudioResponse audio) {
 
-    public record Line(int seq, OffsetDateTime at, String phase, boolean typed, String text, String verdict, Integer latencyMs) {
+    /** @param speaker {@code DOCTOR}, {@code OTHER}, or null when it is not known */
+    public record Line(int seq, OffsetDateTime at, String phase, boolean typed, String text, String verdict, Integer latencyMs,
+                       Integer sttMs, String speaker) {
         public Line(int seq, OffsetDateTime at, String phase, boolean typed, String text) {
-            this(seq, at, phase, typed, text, null, null);
+            this(seq, at, phase, typed, text, null, null, null, null);
         }
     }
 }

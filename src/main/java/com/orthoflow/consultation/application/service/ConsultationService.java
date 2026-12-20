@@ -81,7 +81,7 @@ public class ConsultationService {
                 properties.isRetainTranscript(), properties.isCockpitEnabled(),
                 properties.isEnabled() && extractor.isTailEnabled(),
                 defaultMode().name().toLowerCase(java.util.Locale.ROOT),
-                properties.audioKept(), properties.getMaxAudioMegabytes());
+                properties.audioKept(), properties.getMaxAudioMegabytes(), false, false, false);
     }
 
     /** The deployment's default; a value it does not know is the deferred mode, the documented default. */
@@ -524,6 +524,7 @@ public class ConsultationService {
                 .patientInformedAt(c.getPatientInformedAt())
                 .transcript(withTranscript ? c.getTranscript() : null)
                 .lines(withTranscript ? logs.lines(c.getId()) : null)
+                .retranscribed(withTranscript ? logs.retranscribed(c.getId()) : null)
                 .draft(withTranscript ? readJson(c.getDraft()) : null)
                 .reviewState(withTranscript ? readJson(c.getReviewState()) : null)
                 .reviewed(readJson(c.getReviewed()))

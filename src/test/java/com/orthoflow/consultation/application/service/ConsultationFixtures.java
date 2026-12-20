@@ -2,14 +2,21 @@ package com.orthoflow.consultation.application.service;
 
 import com.orthoflow.consultation.domain.model.Consultation;
 import com.orthoflow.consultation.domain.model.ConsultationStatus;
+import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine;
+import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine.Source;
+import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import com.orthoflow.consultation.domain.repository.ConsultationRepository;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Shared test doubles for the consultation services. */
@@ -67,6 +74,49 @@ final class ConsultationFixtures {
                     .filter(c -> c.getStatus().isOpen())
                     .filter(c -> (c.getLastActivityAt() != null ? c.getLastActivityAt() : c.getStartedAt()).isBefore(before))
                     .toList();
+        }
+    }
+
+    /** Lines in memory, live and read again. */
+    static final class InMemoryLines implements ConsultationLineRepository {
+        final List<ConsultationTranscriptLine> rows = new ArrayList<>();
+
+        @Override
+        public void saveAll(Collection<ConsultationTranscriptLine> toSave) {
+            rows.addAll(toSave);
+            rows.sort(Comparator.comparingInt(ConsultationTranscriptLine::getSeq));
+        }
+
+        private List<ConsultationTranscriptLine> of(UUID consultationId, Source source) {
+            return rows.stream().filter(l -> l.getConsultationId().equals(consultationId) && l.getSource() == source).toList();
+        }
+
+        @Override
+        public List<ConsultationTranscriptLine> findByConsultation(UUID consultationId) {
+            return of(consultationId, Source.LIVE);
+        }
+
+        @Override
+        public List<ConsultationTranscriptLine> findRetranscribed(UUID consultationId) {
+            return of(consultationId, Source.RETRANSCRIBED);
+        }
+
+        @Override
+        public void replaceRetranscribed(UUID consultationId, Collection<ConsultationTranscriptLine> lines) {
+            rows.removeAll(findRetranscribed(consultationId));
+            saveAll(lines);
+        }
+
+        @Override
+        public Set<Integer> seqsOf(UUID consultationId) {
+            Set<Integer> seqs = new HashSet<>();
+            findByConsultation(consultationId).forEach(l -> seqs.add(l.getSeq()));
+            return seqs;
+        }
+
+        @Override
+        public void deleteByConsultation(UUID consultationId) {
+            rows.removeIf(l -> l.getConsultationId().equals(consultationId));
         }
     }
 

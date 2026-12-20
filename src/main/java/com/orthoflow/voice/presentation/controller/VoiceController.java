@@ -6,6 +6,8 @@ import com.orthoflow.clinical.application.service.ClinicalRecordService;
 import com.orthoflow.clinical.domain.model.FindingCatalog;
 import com.orthoflow.voice.application.dto.*;
 import com.orthoflow.voice.application.service.SessionSummaryService;
+import com.orthoflow.voice.application.service.RealtimeTranscriptionService;
+import com.orthoflow.voice.application.service.SpeechSynthesisService;
 import com.orthoflow.voice.application.service.SpeechToTextService;
 import com.orthoflow.voice.application.service.VoiceAuditService;
 import com.orthoflow.voice.application.service.VoiceCommandService;
@@ -13,8 +15,10 @@ import com.orthoflow.voice.application.service.VoiceSessionCommitService;
 import com.orthoflow.voice.application.service.VoiceSessionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,6 +54,8 @@ public class VoiceController {
     private final SessionSummaryService sessionSummaryService;
     private final VoiceSessionCommitService voiceSessionCommitService;
     private final CurrentUserProvider currentUserProvider;
+    private final RealtimeTranscriptionService realtimeTranscriptionService;
+    private final SpeechSynthesisService speechSynthesisService;
 
     // ── Sessions ─────────────────────────────────────────────────────────
 
@@ -192,8 +198,38 @@ public class VoiceController {
     public TranscriptionResponse transcribe(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "language", required = false) String language,
-            @RequestParam(value = "prompt", required = false) String prompt) {
-        return speechToTextService.transcribe(file, language, prompt);
+            @RequestParam(value = "prompt", required = false) String prompt,
+            @RequestParam(value = "check", defaultValue = "false") boolean check) {
+        return speechToTextService.transcribe(file, language, prompt, check);
+    }
+
+    /**
+     * A single-use token with which the browser streams the microphone to the recogniser itself, to
+     * show words while they are being said. What comes back is never a command: those keep coming from
+     * {@link #transcribe}. Answers 200 with {@code available: false} when it is off or refused.
+     */
+    @PostMapping("/realtime-token")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    public RealtimeTokenResponse realtimeToken(@RequestParam(value = "language", required = false) String language) {
+        return realtimeTranscriptionService.open(language);
+    }
+
+    // ── The app's voice ─────────────────────────────────────────────────
+
+    /** The voices the app can answer with; empty when it uses the computer's own. */
+    @GetMapping("/voices")
+    public List<SpeechVoice> voices() {
+        return speechSynthesisService.voices();
+    }
+
+    /** One short answer, spoken: MP3, or 204 when the computer's own voice should say it. */
+    @PostMapping(value = "/speak", produces = "audio/mpeg")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    public ResponseEntity<byte[]> speak(@Valid @RequestBody SpeakRequest request) {
+        return speechSynthesisService.speak(request)
+                .map(audio -> ResponseEntity.ok().contentType(MediaType.valueOf("audio/mpeg"))
+                        .header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(audio))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     // ── NLU fallback ────────────────────────────────────────────────────

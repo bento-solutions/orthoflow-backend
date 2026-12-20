@@ -16,18 +16,12 @@ import com.orthoflow.consultation.application.service.ConsultationFixtures.InMem
 import com.orthoflow.consultation.domain.model.Consultation;
 import com.orthoflow.consultation.domain.model.ConsultationStatus;
 import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine;
-import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import com.orthoflow.consultation.infrastructure.extraction.ConsultationExtractionProperties;
 import com.orthoflow.voice.application.dto.VoiceCommandAuditResponse;
 import com.orthoflow.voice.application.service.VoiceAuditService;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +29,7 @@ import org.junit.jupiter.api.Test;
 class ConsultationLogServiceTest {
 
     private InMemoryConsultations repo;
-    private InMemoryLines lines;
+    private ConsultationFixtures.InMemoryLines lines;
     private VoiceAuditService voiceAudit;
     private ConsultationExtractionProperties properties;
     private ConsultationLogService service;
@@ -44,7 +38,7 @@ class ConsultationLogServiceTest {
     @BeforeEach
     void setUp() {
         repo = new InMemoryConsultations();
-        lines = new InMemoryLines();
+        lines = new ConsultationFixtures.InMemoryLines();
         voiceAudit = mock(VoiceAuditService.class);
         properties = new ConsultationExtractionProperties();
         properties.setEnabled(true);
@@ -180,31 +174,39 @@ class ConsultationLogServiceTest {
         assertThat(lines.rows).isEmpty();
     }
 
-    /** Lines in memory, in the order stored. */
-    private static final class InMemoryLines implements ConsultationLineRepository {
-        final List<ConsultationTranscriptLine> rows = new ArrayList<>();
+    private ConsultationTranscriptLine again(int seq, OffsetDateTime at, ConsultationTranscriptLine.Speaker speaker, String text) {
+        return ConsultationTranscriptLine.builder().consultationId(consultation.getId()).seq(seq).spokenAt(at)
+                .phase(ConsultationTranscriptLine.Phase.EXAMINATION).source(ConsultationTranscriptLine.Source.RETRANSCRIBED)
+                .speaker(speaker).text(text).build();
+    }
 
-        @Override
-        public void saveAll(Collection<ConsultationTranscriptLine> toSave) {
-            rows.addAll(toSave);
-            rows.sort(Comparator.comparingInt(ConsultationTranscriptLine::getSeq));
-        }
+    @Test
+    void whereTheRecordingWasReadAgainTheNoteIsItsTextAndWhatItDoesNotCover() {
+        properties.setTimezone("UTC");
+        OffsetDateTime start = consultation.getStartedAt().atZoneSameInstant(ZoneOffset.UTC)
+                .withHour(9).withMinute(0).withSecond(0).withNano(0).toOffsetDateTime();
+        consultation.setAudioStartedAt(start);
+        consultation.setAudioDurationMs(60_000L);
+        lines.rows.add(ConsultationTranscriptLine.builder().consultationId(consultation.getId()).seq(0).spokenAt(start.plusSeconds(12))
+                .phase(ConsultationTranscriptLine.Phase.EXAMINATION).text("dans seize qui rit").build());
+        lines.rows.add(ConsultationTranscriptLine.builder().consultationId(consultation.getId()).seq(1).spokenAt(start.plusSeconds(20))
+                .phase(ConsultationTranscriptLine.Phase.EXAMINATION).typed(true).text("RDV mardi").build());
+        // Said after the consultation was continued: the recording had stopped.
+        lines.rows.add(ConsultationTranscriptLine.builder().consultationId(consultation.getId()).seq(2).spokenAt(start.plusSeconds(300))
+                .phase(ConsultationTranscriptLine.Phase.EXAMINATION).text("Dent 24, saine").build());
+        lines.replaceRetranscribed(consultation.getId(), List.of(
+                again(0, start.plusSeconds(10), ConsultationTranscriptLine.Speaker.DOCTOR, "Dent 16, carie"),
+                again(1, start.plusSeconds(15), ConsultationTranscriptLine.Speaker.OTHER, "La 46 avait une couronne")));
 
-        @Override
-        public List<ConsultationTranscriptLine> findByConsultation(UUID consultationId) {
-            return rows.stream().filter(l -> l.getConsultationId().equals(consultationId)).toList();
-        }
-
-        @Override
-        public Set<Integer> seqsOf(UUID consultationId) {
-            Set<Integer> seqs = new HashSet<>();
-            findByConsultation(consultationId).forEach(l -> seqs.add(l.getSeq()));
-            return seqs;
-        }
-
-        @Override
-        public void deleteByConsultation(UUID consultationId) {
-            rows.removeIf(l -> l.getConsultationId().equals(consultationId));
-        }
+        assertThat(service.timestampedTranscript(consultation)).isEqualTo(String.join("\n",
+                "[09:00:10] Médecin : Dent 16, carie",
+                "[09:00:15] Autre : La 46 avait une couronne",
+                "[09:00:20] (saisi) RDV mardi",
+                "[09:05:00] Dent 24, saine"));
+        // The live lines stay as they were heard, beside it.
+        assertThat(service.log(consultation.getId()).lines()).extracting(ConsultationLogResponse.Line::text)
+                .containsExactly("dans seize qui rit", "RDV mardi", "Dent 24, saine");
+        assertThat(service.log(consultation.getId()).retranscribed()).extracting(ConsultationLogResponse.Line::speaker)
+                .containsExactly("DOCTOR", "OTHER");
     }
 }

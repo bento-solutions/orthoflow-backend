@@ -17,6 +17,7 @@ import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.consultation.application.service.ConsultationFixtures.InMemoryConsultations;
 import com.orthoflow.consultation.domain.model.Consultation;
 import com.orthoflow.consultation.domain.model.ConsultationStatus;
+import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import com.orthoflow.consultation.infrastructure.extraction.ConsultationExtractionProperties;
 import com.orthoflow.storage.application.service.FileService;
 import com.orthoflow.storage.domain.model.FileOwnerType;
@@ -46,7 +47,7 @@ class ConsultationAudioServiceTest {
         files = mock(FileService.class);
         ConsultationService service = new ConsultationService(repo, null, null, null, null, null, properties,
                 new ObjectMapper(), mock(ConsultationLogService.class), files);
-        audio = new ConsultationAudioService(repo, service, properties, files);
+        audio = new ConsultationAudioService(repo, service, properties, files, mock(ConsultationLineRepository.class));
         consultation = repo.save(consultation(ConsultationStatus.EXAMINATION));
         when(files.storeAudio(any(), eq(FileOwnerType.CONSULTATION_AUDIO), any(), any(), any(), anyLong(), any()))
                 .thenAnswer(call -> StoredFile.builder().id(UUID.randomUUID()).contentType("audio/webm")

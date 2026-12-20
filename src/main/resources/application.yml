@@ -253,7 +253,25 @@ orthoflow:
       elevenlabs-model: ${VOICE_STT_ELEVENLABS_MODEL:scribe_v3}
       # The same idea for ElevenLabs, on its mean word log-probability.
       elevenlabs-min-logprob: ${VOICE_STT_ELEVENLABS_MIN_LOGPROB:-0.5}
+      # Words on screen while they are said, streamed by the browser to ElevenLabs. Display
+      # only: the live model is measurably worse on tooth numbers than the clips, which
+      # keep deciding what is written. Billed while the stream is open, on top of the clips.
+      live-text: ${VOICE_STT_LIVE_TEXT:false}
+      elevenlabs-live-model: ${VOICE_STT_ELEVENLABS_LIVE_MODEL:scribe_v3_live}
+      # In a consultation analysed at its end, a clip with a number in it is read by the next
+      # recogniser of the chain too; the review says where the two heard different teeth.
+      second-reading: ${VOICE_STT_SECOND_READING:false}
       max-audio-bytes: ${VOICE_STT_MAX_AUDIO_BYTES:15728640}
+    # ── The app's own voice ────────────────────────────────────────────
+    # Off: the computer reads the confirmations, as it always has. On, short answers
+    # ("Dent 16 : carie.") are spoken by ElevenLabs (the key needs its Text to Speech
+    # permission); what names the patient always stays with the computer's voice.
+    # voices: id:name, comma separated; the first is the default.
+    tts:
+      enabled: ${VOICE_TTS_ENABLED:false}
+      model: ${VOICE_TTS_MODEL:eleven_flash_v2_5}
+      voices: ${VOICE_TTS_VOICES:JBFqnCBsd6RMkjVDRZzb:George}
+      timeout-ms: ${VOICE_TTS_TIMEOUT_MS:4000}
     # ── Throttling of the paid routes ──────────────────────────────────
     # Per signed-in user. A hands-free examination produces at most a dozen
     # clips a minute and one summary per consultation, so these stop a runaway
@@ -343,6 +361,13 @@ orthoflow:
     # dossier's Documents tab). Only kept where the transcript is (retain-transcript).
     keep-audio: ${CONSULTATION_KEEP_AUDIO:true}
     max-audio-megabytes: ${CONSULTATION_MAX_AUDIO_MB:100}
+    # When a deferred consultation ends, its whole recording is read again by ElevenLabs, with
+    # who said what, and the analysis uses that text. Needs keep-audio and an attested
+    # ElevenLabs key. Off, failed or too slow: the analysis uses what was heard live.
+    retranscribe:
+      enabled: ${CONSULTATION_RETRANSCRIBE_ENABLED:false}
+      model: ${CONSULTATION_RETRANSCRIBE_MODEL:scribe_v3}
+      timeout-ms: ${CONSULTATION_RETRANSCRIBE_TIMEOUT_MS:45000}
     extraction:
       # Off: nothing is sent to a model; the side panel still shows what simple
       # rules can read (phone, CIN, age, insurer, allergies).

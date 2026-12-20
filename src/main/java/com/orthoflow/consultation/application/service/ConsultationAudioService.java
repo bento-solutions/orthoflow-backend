@@ -5,6 +5,7 @@ import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.consultation.application.dto.ConsultationResponse;
 import com.orthoflow.consultation.domain.model.Consultation;
 import com.orthoflow.consultation.domain.model.ConsultationStatus;
+import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import com.orthoflow.consultation.domain.repository.ConsultationRepository;
 import com.orthoflow.consultation.infrastructure.extraction.ConsultationExtractionProperties;
 import com.orthoflow.storage.application.service.FileService;
@@ -43,6 +44,7 @@ public class ConsultationAudioService {
     private final ConsultationService consultationService;
     private final ConsultationExtractionProperties properties;
     private final FileService files;
+    private final ConsultationLineRepository lines;
 
     /** A recording and what it is, ready to stream. */
     public record Playable(StoredFile file, InputStream content) {}
@@ -71,6 +73,8 @@ public class ConsultationAudioService {
                 name(consultation, bytes), bytes, cap, actorId);
         // Sent again (a retry after a failed upload, a second end): the new one replaces the old.
         consultationService.eraseAudio(consultation);
+        // What was read from the old one is not what this one says.
+        lines.replaceRetranscribed(id, java.util.List.of());
         consultation.setAudioFileId(stored.getId());
         consultation.setAudioStartedAt(startedAt != null ? startedAt : consultation.getStartedAt());
         consultation.setAudioDurationMs(durationMs != null && durationMs > 0 && durationMs <= MAX_DURATION_MS ? durationMs : null);

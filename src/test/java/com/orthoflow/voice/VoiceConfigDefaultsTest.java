@@ -169,4 +169,26 @@ class VoiceConfigDefaultsTest {
             assertThat(yml.getProperty(base + "concurrent")).as(route).isEqualTo(String.valueOf(limit.getConcurrent()));
         }
     }
+
+    @Test
+    void theElevenLabsExtrasAreOffAndEveryPlaceAgrees() throws IOException {
+        PropertySourcesPropertyResolver yml = applicationYml();
+        Map<String, String> settings = new LinkedHashMap<>();
+        settings.put("VOICE_STT_LIVE_TEXT", "orthoflow.voice.stt.live-text");
+        settings.put("VOICE_STT_SECOND_READING", "orthoflow.voice.stt.second-reading");
+        settings.put("VOICE_TTS_ENABLED", "orthoflow.voice.tts.enabled");
+        settings.put("CONSULTATION_RETRANSCRIBE_ENABLED", "orthoflow.consultation.retranscribe.enabled");
+        for (Map.Entry<String, String> setting : settings.entrySet()) {
+            assertThat(yml.getProperty(setting.getValue())).as(setting.getKey()).isEqualTo("false");
+        }
+        settings.put("VOICE_STT_ELEVENLABS_LIVE_MODEL", "orthoflow.voice.stt.elevenlabs-live-model");
+        settings.put("VOICE_TTS_MODEL", "orthoflow.voice.tts.model");
+        settings.put("VOICE_TTS_VOICES", "orthoflow.voice.tts.voices");
+        settings.put("CONSULTATION_RETRANSCRIBE_MODEL", "orthoflow.consultation.retranscribe.model");
+        settings.put("CONSULTATION_RETRANSCRIBE_TIMEOUT_MS", "orthoflow.consultation.retranscribe.timeout-ms");
+        for (Map.Entry<String, String> setting : settings.entrySet()) {
+            assertThat(composeDefault(setting.getKey())).as(setting.getKey())
+                    .isEqualTo(yml.getProperty(setting.getValue())).isEqualTo(exampleValue(setting.getKey()));
+        }
+    }
 }

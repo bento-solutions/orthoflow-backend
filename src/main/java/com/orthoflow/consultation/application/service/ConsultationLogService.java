@@ -12,6 +12,7 @@ import com.orthoflow.consultation.domain.model.ConsultationMode;
 import com.orthoflow.consultation.domain.model.ConsultationStatus;
 import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine;
 import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine.Phase;
+import com.orthoflow.consultation.domain.model.ConsultationTranscriptLine.Speaker;
 import com.orthoflow.consultation.domain.repository.ConsultationLineRepository;
 import com.orthoflow.consultation.domain.repository.ConsultationRepository;
 import com.orthoflow.consultation.infrastructure.extraction.ConsultationExtractionProperties;
@@ -53,6 +54,9 @@ public class ConsultationLogService {
     /** A browser clock this far ahead of the server's is not believed. */
     private static final long CLOCK_SKEW_TOLERANCE_MINUTES = 2;
 
+    /** A live line carries the time its text arrived, a moment after it was said. */
+    private static final java.time.Duration LIVE_LINE_DELAY = java.time.Duration.ofSeconds(5);
+
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final ConsultationRepository consultations;
@@ -91,6 +95,7 @@ public class ConsultationLogService {
                     .text(line.getText().trim())
                     .verdict(line.getVerdict())
                     .latencyMs(line.getLatencyMs())
+                    .sttMs(line.getSttMs())
                     .build());
         }
         // A verdict that arrived after its line was stored fills it in, once.
@@ -122,7 +127,7 @@ public class ConsultationLogService {
         return claimed.isAfter(latest) ? now : claimed;
     }
 
-    private static Phase phaseOf(String claimed, Consultation consultation) {
+    static Phase phaseOf(String claimed, Consultation consultation) {
         if (claimed != null) {
             try {
                 return Phase.valueOf(claimed.trim().toUpperCase(java.util.Locale.ROOT));
@@ -161,6 +166,7 @@ public class ConsultationLogService {
                 .completedAt(c.getCompletedAt())
                 .transcriptKept(!timed.isEmpty())
                 .lines(timed)
+                .retranscribed(retranscribed(consultationId))
                 .commands(commands)
                 .reviewed(readJson(c.getReviewed()))
                 .report(c.getReport())
@@ -192,10 +198,40 @@ public class ConsultationLogService {
 
     private List<ConsultationLogResponse.Line> linesOf(Consultation c) {
         List<ConsultationLogResponse.Line> timed = lines.findByConsultation(c.getId()).stream()
-                .map(l -> new ConsultationLogResponse.Line(l.getSeq(), l.getSpokenAt(), l.getPhase().name(), l.isTyped(), l.getText(),
-                        l.getVerdict(), l.getLatencyMs()))
-                .toList();
+                .map(ConsultationLogService::toLine).toList();
         return timed.isEmpty() ? untimed(c.getTranscript()) : timed;
+    }
+
+    /** The sentences read from the finished recording; empty when it was not read again. */
+    @Transactional(readOnly = true)
+    public List<ConsultationLogResponse.Line> retranscribed(UUID consultationId) {
+        return lines.findRetranscribed(consultationId).stream().map(ConsultationLogService::toLine).toList();
+    }
+
+    static ConsultationLogResponse.Line toLine(ConsultationTranscriptLine l) {
+        return new ConsultationLogResponse.Line(l.getSeq(), l.getSpokenAt(), l.getPhase().name(), l.isTyped(), l.getText(),
+                l.getVerdict(), l.getLatencyMs(), l.getSttMs(), l.getSpeaker() == null ? null : l.getSpeaker().name());
+    }
+
+    /**
+     * The conversation as the proposals were read from it: the recording's own sentences where it
+     * covers the conversation, and the live lines for what it does not — what was typed, and what was
+     * said before it began or after it stopped (a crash, a consultation continued later).
+     */
+    private List<ConsultationTranscriptLine> asRead(Consultation c) {
+        List<ConsultationTranscriptLine> live = lines.findByConsultation(c.getId());
+        List<ConsultationTranscriptLine> again = lines.findRetranscribed(c.getId());
+        if (again.isEmpty()) return live;
+        OffsetDateTime from = c.getAudioStartedAt() != null ? c.getAudioStartedAt() : again.get(0).getSpokenAt();
+        OffsetDateTime until = c.getAudioStartedAt() != null && c.getAudioDurationMs() != null
+                ? c.getAudioStartedAt().plus(java.time.Duration.ofMillis(c.getAudioDurationMs()).plus(LIVE_LINE_DELAY))
+                : again.get(again.size() - 1).getSpokenAt().plus(LIVE_LINE_DELAY);
+        List<ConsultationTranscriptLine> out = new ArrayList<>(again);
+        live.stream()
+                .filter(l -> l.isTyped() || l.getSpokenAt().isBefore(from) || l.getSpokenAt().isAfter(until))
+                .forEach(out::add);
+        out.sort(Comparator.comparing(ConsultationTranscriptLine::getSpokenAt));
+        return out;
     }
 
     /** A consultation recorded before lines were timed: its text, one line each, without times. */
@@ -216,7 +252,7 @@ public class ConsultationLogService {
      */
     @Transactional(readOnly = true)
     public String timestampedTranscript(Consultation consultation) {
-        List<ConsultationTranscriptLine> stored = lines.findByConsultation(consultation.getId());
+        List<ConsultationTranscriptLine> stored = asRead(consultation);
         if (stored.isEmpty()) return consultation.getTranscript();
         ZoneId zone = ZoneId.of(properties.getTimezone());
         StringBuilder sb = new StringBuilder();
@@ -224,6 +260,7 @@ public class ConsultationLogService {
             if (sb.length() > 0) sb.append('\n');
             sb.append('[').append(CLOCK.format(line.getSpokenAt().atZoneSameInstant(zone))).append("] ");
             if (line.isTyped()) sb.append("(saisi) ");
+            if (line.getSpeaker() != null) sb.append(line.getSpeaker() == Speaker.DOCTOR ? "Médecin : " : "Autre : ");
             sb.append(line.getText());
         }
         return sb.toString();

@@ -34,7 +34,10 @@ public class VoiceRateLimiter {
         TRANSCRIBE("speech transcription"),
         INTERPRET("command interpretation"),
         SUMMARIZE("consultation summary"),
-        EXTRACT("consultation reading");
+        EXTRACT("consultation reading"),
+        RETRANSCRIBE("recording transcription"),
+        REALTIME("live transcription"),
+        SPEAK("spoken answer");
 
         private final String label;
 
@@ -131,6 +134,9 @@ public class VoiceRateLimiter {
             case INTERPRET -> properties.getInterpret();
             case SUMMARIZE -> properties.getSummarize();
             case EXTRACT -> properties.getExtract();
+            case RETRANSCRIBE -> properties.getRetranscribe();
+            case REALTIME -> properties.getRealtime();
+            case SPEAK -> properties.getSpeak();
         };
     }
 

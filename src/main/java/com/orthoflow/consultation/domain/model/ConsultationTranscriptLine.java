@@ -64,7 +64,27 @@ public class ConsultationTranscriptLine {
     @Column(name = "latency_ms")
     private Integer latencyMs;
 
+    /** ms the recogniser took on it, when the browser was told. */
+    @Column(name = "stt_ms", updatable = false)
+    private Integer sttMs;
+
+    /** Heard while recording, or read from the finished recording afterwards. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 16)
+    private Source source = Source.LIVE;
+
+    /** Who said it; null when it is not known (every live line). */
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false, length = 8)
+    private Speaker speaker;
+
     public enum Phase { INTAKE, EXAMINATION }
+
+    public enum Source { LIVE, RETRANSCRIBED }
+
+    /** OTHER is anyone but the doctor: the patient, an assistant, a companion. */
+    public enum Speaker { DOCTOR, OTHER }
 
     @PrePersist
     void prePersist() {

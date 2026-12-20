@@ -29,6 +29,8 @@ public record ConsultationResponse(
         String transcript,
         /** The same conversation line by line with the time of each; null in a list, like the transcript. */
         List<ConsultationLogResponse.Line> lines,
+        /** The sentences read from the finished recording, with who said them; see {@link ConsultationLogResponse}. */
+        List<ConsultationLogResponse.Line> retranscribed,
         JsonNode draft,
         /** The doctor's decisions on the panel so far; with the transcript only, null once saved. */
         JsonNode reviewState,

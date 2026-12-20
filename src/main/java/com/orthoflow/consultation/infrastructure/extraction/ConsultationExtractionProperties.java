@@ -99,6 +99,21 @@ public class ConsultationExtractionProperties {
 
     private final Extraction extraction = new Extraction();
 
+    private final Retranscribe retranscribe = new Retranscribe();
+
+    /**
+     * The finished recording read again as one piece, with who said what, before the analysis at the
+     * end of a deferred consultation. Off by default: it sends the whole recording to ElevenLabs.
+     */
+    @Getter
+    @Setter
+    public static class Retranscribe {
+        private boolean enabled = false;
+        private String model = "scribe_v3";
+        /** Past this the analysis runs on what was heard live, as it does with this off. */
+        private int timeoutMs = 45000;
+    }
+
     @Getter
     @Setter
     public static class Extraction {

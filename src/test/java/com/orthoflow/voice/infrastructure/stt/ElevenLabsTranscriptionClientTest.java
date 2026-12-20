@@ -3,6 +3,7 @@ package com.orthoflow.voice.infrastructure.stt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orthoflow.voice.application.dto.RealtimeTokenResponse;
 import com.orthoflow.voice.infrastructure.provider.VoiceProviderProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -153,6 +154,44 @@ class ElevenLabsTranscriptionClientTest {
         vendors.setAllowedRegions(List.of("EU"));
         vendors.getElevenlabs().setRegion("US");
         assertThat(client.isConfigured()).isFalse();
+    }
+
+    @Test
+    void aWholeRecordingIsAskedForWithItsVoicesAndReadWordByWord() {
+        answer = "{\"language_code\":\"fra\",\"text\":\"Dent 16\",\"words\":["
+                + "{\"text\":\"Dent\",\"start\":0.5,\"end\":0.8,\"type\":\"word\",\"speaker_id\":\"speaker_0\",\"logprob\":-3},"
+                + "{\"text\":\" \",\"start\":0.8,\"end\":0.9,\"type\":\"spacing\",\"speaker_id\":\"speaker_0\"},"
+                + "{\"text\":\"16\",\"start\":0.9,\"end\":1.4,\"type\":\"word\",\"speaker_id\":\"speaker_0\"}]}";
+
+        RecordingTranscript heard = client.transcribeRecording("RIFFdata".getBytes(StandardCharsets.UTF_8),
+                "consultation.webm", "audio/webm", "fr-MA", "scribe_v3", 5000);
+
+        assertThat(heard.error()).isNull();
+        assertThat(heard.words()).containsExactly(new RecordingTranscript.Word("Dent", 0.5, 0.8, "speaker_0"),
+                new RecordingTranscript.Word("16", 0.9, 1.4, "speaker_0"));
+        assertThat(sentBody.get()).contains(field("diarize", "true"), field("model_id", "scribe_v3"), field("language_code", "fr"));
+        send("fr");
+        assertThat(sentBody.get()).as("a clip has one voice").doesNotContain("diarize");
+    }
+
+    @Test
+    void aLiveStreamGetsASingleUseTokenAndNeverTheKey() {
+        answer = "{\"token\":\"sutkn_1\"}";
+        RealtimeTokenResponse open = new ElevenLabsRealtimeTokens(properties, vendors, client, new ObjectMapper()).open("fr");
+
+        assertThat(open.available()).isTrue();
+        assertThat(open.token()).isEqualTo("sutkn_1");
+        assertThat(open.url()).startsWith("ws://127.0.0.1").endsWith("/v1/speech-to-text/realtime");
+        assertThat(open.model()).isEqualTo("scribe_v3_live");
+        assertThat(open.keyterms()).contains("mésio-occlusale");
+        assertThat(open.toString()).doesNotContain("el-key");
+        assertThat(sentPath.get()).isEqualTo("/v1/single-use-token/realtime_scribe?max_session_duration_seconds=1800");
+
+        status = 401;
+        answer = "{\"detail\":{\"status\":\"quota_exceeded\"}}";
+        RealtimeTokenResponse refused = new ElevenLabsRealtimeTokens(properties, vendors, client, new ObjectMapper()).open("fr");
+        assertThat(refused.available()).isFalse();
+        assertThat(refused.error()).isEqualTo("live-text-http-401");
     }
 
     @Test

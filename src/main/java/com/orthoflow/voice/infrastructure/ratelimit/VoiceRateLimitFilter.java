@@ -43,6 +43,9 @@ public class VoiceRateLimitFilter extends OncePerRequestFilter {
     private static final Pattern EXTRACT =
             Pattern.compile("^/consultations/[0-9a-fA-F-]{36}/extract/?$");
 
+    private static final Pattern RETRANSCRIBE =
+            Pattern.compile("^/consultations/[0-9a-fA-F-]{36}/retranscribe/?$");
+
     private final VoiceRateLimiter limiter;
 
     public VoiceRateLimitFilter(VoiceRateLimiter limiter) {
@@ -86,6 +89,9 @@ public class VoiceRateLimitFilter extends OncePerRequestFilter {
                 : uri;
         if (path.equals("/voice/transcribe")) return Route.TRANSCRIBE;
         if (path.equals("/voice/interpret")) return Route.INTERPRET;
+        if (path.equals("/voice/realtime-token")) return Route.REALTIME;
+        if (path.equals("/voice/speak")) return Route.SPEAK;
+        if (RETRANSCRIBE.matcher(path).matches()) return Route.RETRANSCRIBE;
         if (SUMMARIZE.matcher(path).matches()) return Route.SUMMARIZE;
         if (EXTRACT.matcher(path).matches()) return Route.EXTRACT;
         return null;
