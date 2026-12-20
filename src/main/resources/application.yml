@@ -146,6 +146,12 @@ orthoflow:
         region: ${VOICE_ASSEMBLYAI_REGION:EU}
         # The EU data-residency endpoint: consultation audio is health data.
         base-url: ${VOICE_ASSEMBLYAI_BASE_URL:https://sync.eu.assemblyai.com/v1}
+      elevenlabs:
+        api-key: ${VOICE_ELEVENLABS_API_KEY:}
+        # Keeps audio and transcripts unless the workspace is Enterprise with zero retention.
+        data-protected: ${VOICE_ELEVENLABS_DATA_PROTECTED:false}
+        region: ${VOICE_ELEVENLABS_REGION:US}
+        base-url: ${VOICE_ELEVENLABS_BASE_URL:https://api.elevenlabs.io}
     nlu:
       # disabled | anthropic | openai-compatible | gemini | groq | deepseek
       #
@@ -198,7 +204,8 @@ orthoflow:
     stt:
       enabled: ${VOICE_STT_ENABLED:false}
       # The primary recogniser, then each fallback in order, inside one time
-      # budget: assemblyai (Universal-3.5 Pro, sync, EU) | gemini (Interactions
+      # budget: elevenlabs (Scribe v3; measured best in December 2026, but keeps
+      # what it is sent) | assemblyai (Universal-3.5 Pro, sync, EU) | gemini (Interactions
       # API) | groq (Whisper). Measured on noisy French dental dictation
       # (September 2026): AssemblyAI answers in ~0.3-0.6 s, keeps its accuracy
       # under handpiece and suction noise, and its confidence separates noise
@@ -243,6 +250,9 @@ orthoflow:
       # Transcripts below this recogniser confidence are dropped as noise
       # (AssemblyAI reports one). Measured: hallucinations 0.2-0.5, speech 0.7+.
       min-confidence: ${VOICE_STT_MIN_CONFIDENCE:0.55}
+      elevenlabs-model: ${VOICE_STT_ELEVENLABS_MODEL:scribe_v3}
+      # The same idea for ElevenLabs, on its mean word log-probability.
+      elevenlabs-min-logprob: ${VOICE_STT_ELEVENLABS_MIN_LOGPROB:-0.5}
       max-audio-bytes: ${VOICE_STT_MAX_AUDIO_BYTES:15728640}
     # ── Throttling of the paid routes ──────────────────────────────────
     # Per signed-in user. A hands-free examination produces at most a dozen

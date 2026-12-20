@@ -12,10 +12,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -66,27 +64,6 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
             + "caries, crowns, fillings and the state of the gums. Commands often begin with the word Calypso. "
             + "Anything spoken in another language is transcribed as it is heard.";
 
-    /** The English counterpart of {@link #KEY_TERMS}, held to the same rule: uncommon clinical words only. */
-    static final List<String> KEY_TERMS_EN = List.of(
-            "Calypso", "recurrent caries", "deep caries", "crown replacement", "defective crown",
-            "root canal", "devitalised", "abscess", "mobility", "periodontal pocket",
-            "gingival recession", "gingivitis", "periodontitis", "calculus", "scaling", "filling",
-            "composite", "amalgam", "inlay core", "fissure sealant", "veneer", "retained root",
-            "occlusal", "mesial", "distal", "buccal", "lingual", "palatal", "penicillin",
-            "medical history", "pulpitis", "pulp necrosis", "granuloma", "avulsion", "inlay", "onlay",
-            "mesio-occlusal", "occluso-distal", "anticoagulants");
-
-    /** Uncommon clinical words only; see the class comment for why the list is short. */
-    static final List<String> KEY_TERMS = List.of(
-            "Calypso", "carie récurrente", "carie profonde", "couronne à remplacer", "couronne défectueuse",
-            "traitement canalaire", "dévitalisée", "abcès", "mobilité", "poche parodontale",
-            "récession gingivale", "gingivite", "parodontite", "tartre", "détartrage", "obturation",
-            "composite", "amalgame", "inlay core", "scellement de sillons", "facette", "racine résiduelle",
-            "occlusale", "mésiale", "distale", "vestibulaire", "linguale", "palatine", "pénicilline",
-            "antécédents médicaux", "pulpite", "nécrose pulpaire", "granulome", "avulsion", "inlay", "onlay",
-            "mésio-occlusale", "occluso-distale", "anticoagulants");
-
-
     private final SpeechToTextProperties properties;
     private final VoiceProviderProperties vendors;
     private final ObjectMapper objectMapper;
@@ -136,10 +113,10 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
         try {
             String boundary = "----orthoflow" + Long.toHexString(System.nanoTime());
             ByteArrayOutputStream body = new ByteArrayOutputStream();
-            writePart(body, boundary, "audio", "utterance.wav", "audio/wav", audio);
-            writePart(body, boundary, "config", null, "application/json",
+            Multipart.part(body, boundary, "audio", "utterance.wav", "audio/wav", audio);
+            Multipart.part(body, boundary, "config", null, "application/json",
                     objectMapper.writeValueAsBytes(config(prompt, languageOverride)));
-            body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+            Multipart.end(body, boundary);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(vendors.getAssemblyai().base() + "/transcribe"))
@@ -182,13 +159,13 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
      *                 in French
      */
     Map<String, Object> config(String hint, String language) {
-        boolean english = language != null && language.trim().toLowerCase(Locale.ROOT).startsWith("en");
+        boolean english = ClinicalKeyTerms.isEnglish(language);
         Map<String, Object> config = new LinkedHashMap<>();
         // The scenario is fixed text. The patient's name used to be lifted from
         // the browser's hint and appended here; it is personal data and helps
         // nothing a dictated tooth or finding needs, so it is never sent.
         config.put("prompt", english ? SCENARIO_EN : SCENARIO);
-        config.put("keyterms_prompt", english ? KEY_TERMS_EN : KEY_TERMS);
+        config.put("keyterms_prompt", ClinicalKeyTerms.forLanguage(language));
         return config;
     }
 
@@ -212,19 +189,6 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
             return TranscriptionResult.ofText("", null, language, duration, MODEL);
         }
         return TranscriptionResult.ofText(text, null, language, duration, MODEL);
-    }
-
-    private static void writePart(ByteArrayOutputStream out, String boundary, String name, String filename,
-                                  String contentType, byte[] content) {
-        StringBuilder header = new StringBuilder("--").append(boundary).append("\r\n")
-                .append("Content-Disposition: form-data; name=\"").append(name).append('"');
-        if (filename != null) {
-            header.append("; filename=\"").append(filename).append('"');
-        }
-        header.append("\r\nContent-Type: ").append(contentType).append("\r\n\r\n");
-        out.writeBytes(header.toString().getBytes(StandardCharsets.UTF_8));
-        out.writeBytes(content);
-        out.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
     private static String truncate(String s) {

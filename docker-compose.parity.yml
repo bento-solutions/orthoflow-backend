@@ -91,8 +91,8 @@ services:
       RESTRICT_REGISTRATION_TO_BOOTSTRAP: ${RESTRICT_REGISTRATION_TO_BOOTSTRAP:-true}
       # Server-side speech-to-text. Off unless VOICE_STT_ENABLED=true is set
       # in .env; the key is read here and never reaches the browser.
-      # VOICE_STT_PROVIDER picks the primary recogniser — assemblyai, gemini
-      # or groq (Whisper) — and VOICE_STT_FALLBACKS the ones tried after it.
+      # VOICE_STT_PROVIDER picks the primary recogniser — elevenlabs,
+      # assemblyai, gemini or groq (Whisper) — and VOICE_STT_FALLBACKS the ones tried after it.
       # AssemblyAI is the measured best primary unless the Gemini key is paid
       # (free tier: 5 requests/min, 20/day per model).
       # One key per vendor, shared by transcription, interpretation and the
@@ -101,6 +101,7 @@ services:
       VOICE_GROQ_API_KEY: ${VOICE_GROQ_API_KEY:-}
       VOICE_DEEPSEEK_API_KEY: ${VOICE_DEEPSEEK_API_KEY:-}
       VOICE_ASSEMBLYAI_API_KEY: ${VOICE_ASSEMBLYAI_API_KEY:-}
+      VOICE_ELEVENLABS_API_KEY: ${VOICE_ELEVENLABS_API_KEY:-}
       # Set a vendor's flag to true only after confirming its key is on a plan
       # that excludes training on submitted content and that a DPA is signed.
       # Until then the backend never sends that vendor patient audio or text and
@@ -110,6 +111,10 @@ services:
       VOICE_GROQ_DATA_PROTECTED: ${VOICE_GROQ_DATA_PROTECTED:-false}
       VOICE_DEEPSEEK_DATA_PROTECTED: ${VOICE_DEEPSEEK_DATA_PROTECTED:-false}
       VOICE_ASSEMBLYAI_DATA_PROTECTED: ${VOICE_ASSEMBLYAI_DATA_PROTECTED:-false}
+      VOICE_ELEVENLABS_DATA_PROTECTED: ${VOICE_ELEVENLABS_DATA_PROTECTED:-false}
+      # Where ElevenLabs processes what it is sent, checked against VOICE_ALLOWED_REGIONS.
+      VOICE_ELEVENLABS_REGION: ${VOICE_ELEVENLABS_REGION:-US}
+      VOICE_ELEVENLABS_BASE_URL: ${VOICE_ELEVENLABS_BASE_URL:-https://api.elevenlabs.io}
       # Only vendors processing in these regions get patient data (EU,MA, ...); empty: no restriction by region.
       VOICE_ALLOWED_REGIONS: ${VOICE_ALLOWED_REGIONS:-}
       # How long reasoning models think on the consultation reading and summary
@@ -122,6 +127,8 @@ services:
       # Tried in order when the primary fails (429, 5xx, timeout).
       VOICE_STT_FALLBACKS: ${VOICE_STT_FALLBACKS:-gemini,groq}
       VOICE_STT_API_KEY: ${VOICE_STT_API_KEY:-}
+      VOICE_STT_ELEVENLABS_MODEL: ${VOICE_STT_ELEVENLABS_MODEL:-scribe_v3}
+      VOICE_STT_ELEVENLABS_MIN_LOGPROB: ${VOICE_STT_ELEVENLABS_MIN_LOGPROB:--0.5}
       VOICE_STT_MODEL: ${VOICE_STT_MODEL:-whisper-large-v3-turbo}
       VOICE_STT_BASE_URL: ${VOICE_STT_BASE_URL:-https://api.groq.com/openai/v1}
       VOICE_STT_GEMINI_MODEL: ${VOICE_STT_GEMINI_MODEL:-gemini-3.8-flash}

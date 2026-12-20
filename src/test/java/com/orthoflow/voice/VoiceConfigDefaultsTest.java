@@ -106,6 +106,25 @@ class VoiceConfigDefaultsTest {
     }
 
     @Test
+    void elevenLabsReachesTheBackendFromBothComposeFilesAndIsUnattestedByDefault() throws IOException {
+        PropertySourcesPropertyResolver yml = applicationYml();
+
+        assertThat(yml.getProperty("orthoflow.voice.providers.elevenlabs.data-protected")).isEqualTo("false");
+        assertThat(yml.getProperty("orthoflow.voice.stt.elevenlabs-model")).isEqualTo("scribe_v3");
+        assertThat(yml.getProperty("orthoflow.voice.stt.elevenlabs-min-logprob")).isEqualTo("-0.5");
+        assertThat(composeDefault("VOICE_ELEVENLABS_DATA_PROTECTED")).isEqualTo("false");
+        assertThat(composeDefault("VOICE_STT_ELEVENLABS_MODEL")).isEqualTo("scribe_v3");
+        assertThat(composeDefault("VOICE_STT_ELEVENLABS_MIN_LOGPROB")).isEqualTo("-0.5");
+        assertThat(exampleValue("VOICE_ELEVENLABS_DATA_PROTECTED")).isEqualTo("false");
+        // A variable the compose file does not name never reaches the container, whatever .env says.
+        for (Path compose : new Path[] {COMPOSE, Path.of("docker-compose.parity.yml")}) {
+            assertThat(Files.readString(compose)).as(compose.toString())
+                    .contains("VOICE_ELEVENLABS_API_KEY:", "VOICE_ELEVENLABS_DATA_PROTECTED:", "VOICE_ELEVENLABS_REGION:",
+                            "VOICE_STT_ELEVENLABS_MODEL:", "VOICE_STT_ELEVENLABS_MIN_LOGPROB:");
+        }
+    }
+
+    @Test
     void composeDoesNotSwitchOnWhatTheConfigLeavesOff() throws IOException {
         assertThat(composeDefault("VOICE_STT_ENABLED")).isEqualTo("false");
         assertThat(composeDefault("VOICE_NLU_PROVIDER")).isEqualTo("disabled");

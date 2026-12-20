@@ -60,6 +60,11 @@ public class VoiceProviderProperties {
      * inside the EU rather than routing to whichever region is nearest.
      */
     private final Vendor assemblyai = new Vendor("https://sync.eu.assemblyai.com/v1", this);
+    /**
+     * ElevenLabs keeps what it is sent unless the workspace has zero retention, and serves the EU
+     * from a separate host with its own key: both are Enterprise-only. This is the public endpoint.
+     */
+    private final Vendor elevenlabs = new Vendor("https://api.elevenlabs.io", this);
 
     @Getter
     @Setter
@@ -173,6 +178,7 @@ public class VoiceProviderProperties {
             case "groq" -> groq;
             case "deepseek" -> deepseek;
             case "assemblyai" -> assemblyai;
+            case "elevenlabs" -> elevenlabs;
             default -> null;
         };
     }

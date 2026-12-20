@@ -26,8 +26,9 @@ import java.util.List;
  * lawful basis, CNDP notification under Law 09-08). The API key is held here
  * on the server and never reaches the browser.
  *
- * <p>Three providers ship, run as a chain: {@code provider} first, then each
- * of {@code fallbacks}. {@code gemini} targets Google's Interactions API and
+ * <p>Four providers ship, run as a chain: {@code provider} first, then each
+ * of {@code fallbacks}. {@code elevenlabs} (Scribe v3) keeps the most tooth
+ * numbers in noise of those measured, and answers fastest. {@code gemini} targets Google's Interactions API and
  * is the best recogniser for French dental dictation, because it can be told
  * what vocabulary to expect and returns a vocabulary-normalized reading
  * alongside the verbatim one. {@code assemblyai} is a dedicated recogniser
@@ -52,8 +53,8 @@ public class SpeechToTextProperties {
     private boolean enabled = false;
 
     /**
-     * The primary recogniser: {@code gemini}, {@code assemblyai} or
-     * {@code groq}. A name that matches no provider disables transcription
+     * The primary recogniser: {@code elevenlabs}, {@code assemblyai},
+     * {@code gemini} or {@code groq}. A name that matches no provider disables transcription
      * rather than silently picking another vendor.
      */
     private String provider = "assemblyai";
@@ -134,6 +135,21 @@ public class SpeechToTextProperties {
      */
     private String geminiFallbackThinkingLevel = "minimal";
 
+    // ── ElevenLabs ──────────────────────────────────────────────────────
+
+    /**
+     * {@code scribe_v3}. Not {@code scribe_v2_medical}: in the same benchmark it wrote twice as
+     * many wrong tooth numbers.
+     */
+    private String elevenlabsModel = "scribe_v3";
+
+    /**
+     * Mean word log-probability below which an ElevenLabs transcript is dropped as noise. The worst
+     * usable answer measured scored -0.36; speech drowned in noise, answered with a fluent sentence
+     * nobody said, mostly scored under -0.5.
+     */
+    private double elevenlabsMinLogprob = -0.5;
+
     /** Budget for the primary's attempt, including its own model fallback. */
     private int timeoutMs = 9000;
 
@@ -171,6 +187,7 @@ public class SpeechToTextProperties {
      */
     public String activeModel() {
         if ("gemini".equalsIgnoreCase(provider)) return geminiModel;
+        if ("elevenlabs".equalsIgnoreCase(provider)) return elevenlabsModel;
         if ("assemblyai".equalsIgnoreCase(provider)) return AssemblyAiTranscriptionClient.MODEL;
         return model;
     }
