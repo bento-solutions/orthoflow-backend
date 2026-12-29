@@ -13,6 +13,11 @@ RUN mvn -B -q package -Dmaven.test.skip=true \
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
+# Morocco went back to GMT for good on 2026-09-20. Time-zone rules older than 2026c still say GMT+1,
+# which puts reminders, opening hours and "today" an hour off, so such a Java does not ship.
+RUN v=$(java -XshowSettings:locale -version 2>&1 | sed -n 's/.*tzdata version = //p'); \
+    expr "$v" ">=" 2026c > /dev/null || { echo "Java's time-zone rules are ${v:-unknown}; 2026c or later is needed"; exit 1; }
+
 # Run as a non-root user (audit M7). The jars are copied read-only and owned by
 # root; the app never needs to write to the image filesystem.
 RUN addgroup -S app && adduser -S -G app app
