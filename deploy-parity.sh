@@ -94,7 +94,8 @@ wait_healthy() {
     exit 1
   fi
   echo "Waiting for $PROJECT/$service ($container) to become healthy..."
-  for i in $(seq 1 120); do
+  # Longer than the backend's start_period (docker-compose.parity.yml).
+  for i in $(seq 1 240); do
     status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealthcheck{{end}}' "$container" 2>/dev/null || echo missing)"
     case "$status" in
       healthy|nohealthcheck) echo "$PROJECT/$service up ($status) after ${i}s"; return 0 ;;
@@ -106,7 +107,7 @@ wait_healthy() {
     esac
     sleep 1
   done
-  echo "ERROR: $PROJECT/$service did not become healthy within 120s (last status: ${status:-unknown})" >&2
+  echo "ERROR: $PROJECT/$service did not become healthy within 240s (last status: ${status:-unknown})" >&2
   docker logs "$container" --tail 80 >&2
   exit 1
 }
