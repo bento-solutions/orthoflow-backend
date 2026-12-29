@@ -401,6 +401,12 @@ class SecurityPolicyTest {
                 Case.restricted(HttpMethod.POST, "/endo/files/" + ID + "/discard", "discarding a worn file", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.GET, "/help/notes", "everyone signed in reads the help", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.POST, "/help/ask", "everyone signed in may ask the assistant", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.GET, "/assistant/status", "everyone signed in may see whether they have the assistant", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/assistant/ask", "any role may ask; the clinic's settings say who", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/assistant/confirm", "confirming one's own changes", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/assistant/files", "attaching a file in the chat", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.GET, "/assistant/settings", "who has the assistant and what it costs is a settings task", ADMIN),
+                Case.restricted(HttpMethod.PUT, "/assistant/settings", "giving access to the assistant is a settings task", ADMIN),
                 Case.restricted(HttpMethod.PUT, "/help/notes/agenda?lang=fr", "editing the clinic's own wording is a settings task", ADMIN),
                 Case.restricted(HttpMethod.DELETE, "/help/notes/agenda?lang=fr", "restoring the built-in wording is a settings task", ADMIN),
 

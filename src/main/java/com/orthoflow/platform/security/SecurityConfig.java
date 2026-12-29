@@ -299,6 +299,13 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/help/notes", "/help/notes/*").hasAnyRole(EVERYONE)
             .requestMatchers(HttpMethod.POST, "/help/ask").hasAnyRole(EVERYONE)
 
+            // ── Assistant ───────────────────────────────────────────────────
+            // Any role may ask, once an administrator has given the person access
+            // (AssistantService.refusal). What it does goes back through this same
+            // matrix as that person, so it opens nothing they could not reach.
+            .requestMatchers("/assistant/settings").hasAuthority(Permission.SETTINGS_MANAGE.name())
+            .requestMatchers("/assistant/**").hasAnyRole(EVERYONE)
+
             // ── Sterilization, endo kits, handpieces ────────────────────────
             // Reading the register is as sensitive as writing it (it names the
             // patients an instrument touched), so one permission covers both.

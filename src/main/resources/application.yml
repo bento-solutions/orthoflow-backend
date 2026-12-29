@@ -438,6 +438,27 @@ orthoflow:
       # makes the sender a landing-page contact. Blank: off.
       landing-page-marker: ${WHATSAPP_LANDING_MARKER:}
 
+  # ── Assistant: the chat that works with the app as the signed-in person ──
+  # Off for every clinic until an administrator turns it on (Settings > Assistant),
+  # picks who may use it and sets a monthly budget. What it reads for a request
+  # (patient names, appointments, balances, record) goes to the model's vendor, so
+  # that vendor must be attested under orthoflow.voice.providers, whose keys it uses.
+  assistant:
+    provider: ${ASSISTANT_PROVIDER:deepseek}
+    model: ${ASSISTANT_MODEL:deepseek-v4-pro}
+    # low | medium | high; off = DeepSeek without thinking; empty = the vendor's default.
+    reasoning-effort: ${ASSISTANT_REASONING_EFFORT:low}
+    # Reads attached pictures and scans; text PDFs and sheets need no model.
+    vision-provider: ${ASSISTANT_VISION_PROVIDER:gemini}
+    vision-model: ${ASSISTANT_VISION_MODEL:gemini-3.5-flash}
+    # A conversation and the files attached in it are deleted after this long idle.
+    conversation-minutes: ${ASSISTANT_CONVERSATION_MINUTES:480}
+    # US dollars per million tokens, to count each request against the clinic's budget.
+    price-input-miss: ${ASSISTANT_PRICE_INPUT_MISS:1.32}
+    price-input-hit: ${ASSISTANT_PRICE_INPUT_HIT:0.044}
+    price-output: ${ASSISTANT_PRICE_OUTPUT:3.96}
+    off-peak-factor: ${ASSISTANT_OFF_PEAK_FACTOR:0.5}
+
   # ── Help centre (F6): "Ask OrthoFlow" ───────────────────────────────
   help:
     ask:

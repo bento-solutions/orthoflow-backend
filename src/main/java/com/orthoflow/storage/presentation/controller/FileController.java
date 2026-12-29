@@ -1,5 +1,7 @@
 package com.orthoflow.storage.presentation.controller;
 
+import com.orthoflow.common.exception.NotFoundException;
+import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.common.security.CurrentUserProvider;
 import com.orthoflow.storage.application.service.FileService;
 import com.orthoflow.storage.domain.model.DocumentCategory;
@@ -44,6 +46,7 @@ public class FileController {
     public FileInfo upload(@RequestParam FileOwnerType ownerType, @RequestParam(required = false) UUID ownerId,
                            @RequestParam(required = false) DocumentCategory category,
                            @RequestPart("file") MultipartFile file) {
+        refusePersonal(ownerType);
         require(ownerType.writePermission().name());
         return FileInfo.from(fileService.store(currentUser.requirePracticeId(), ownerType, ownerId, file,
                 currentUser.requireUserId(), category));
@@ -53,6 +56,9 @@ public class FileController {
     public ResponseEntity<InputStreamResource> download(@PathVariable UUID id) {
         StoredFile file = fileService.require(currentUser.requirePracticeId(), id);
         require(file.getOwnerType().readPermission().name());
+        if (file.getOwnerType().personal() && !currentUser.requireUserId().equals(file.getOwnerId())) {
+            throw new NotFoundException("File not found");
+        }
         boolean inline = file.getContentType().startsWith("image/") || file.getContentType().equals("application/pdf");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
@@ -66,6 +72,7 @@ public class FileController {
 
     @GetMapping
     public java.util.List<FileInfo> list(@RequestParam FileOwnerType ownerType, @RequestParam UUID ownerId) {
+        refusePersonal(ownerType);
         require(ownerType.readPermission().name());
         return fileService.forOwner(currentUser.requirePracticeId(), ownerType, ownerId).stream().map(FileInfo::from).toList();
     }
@@ -74,8 +81,16 @@ public class FileController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
         StoredFile file = fileService.require(currentUser.requirePracticeId(), id);
+        refusePersonal(file.getOwnerType());
         require(file.getOwnerType().writePermission().name());
         fileService.delete(currentUser.requirePracticeId(), id);
+    }
+
+    /** Files that belong to one person have a route of their own. */
+    private static void refusePersonal(FileOwnerType ownerType) {
+        if (ownerType.personal()) {
+            throw new ValidationException("Not a kind of file this route handles");
+        }
     }
 
     private void require(String permission) {

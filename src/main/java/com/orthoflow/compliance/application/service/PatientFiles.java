@@ -45,6 +45,9 @@ public class PatientFiles {
             case MESSAGE_ATTACHMENT -> "SELECT id FROM message_outbox WHERE patient_id = :p";
             // Fee notes and care sheets: financial records the law keeps, so only anonymisation touches them.
             case TAX_DOCUMENT -> "SELECT id FROM tax_documents WHERE patient_id = :p";
+            // Nobody knows whose file a person drops in the assistant's chat, so all of them go within hours
+            // (AssistantService.deleteIdle); one worth keeping is copied to the patient as a PATIENT_DOCUMENT.
+            case ASSISTANT_UPLOAD -> null;
             case PRACTICE_LOGO, EXPENSE_RECEIPT -> null;
         };
     }

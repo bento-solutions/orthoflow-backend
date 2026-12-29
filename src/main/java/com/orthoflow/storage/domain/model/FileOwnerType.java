@@ -25,7 +25,13 @@ public enum FileOwnerType {
      * consultation's own route (it sniffs audio, which the generic upload refuses), and capped
      * there by {@code orthoflow.consultation.max-audio-megabytes}; this cap is the outer bound.
      */
-    CONSULTATION_AUDIO(Permission.CLINICAL_READ, Permission.CLINICAL_WRITE, 200);
+    CONSULTATION_AUDIO(Permission.CLINICAL_READ, Permission.CLINICAL_WRITE, 200),
+    /**
+     * A file attached in the assistant's chat box, owned by the person who attached it and readable by
+     * them alone, whatever their permissions. Stored through the assistant's own route and deleted with
+     * its conversations.
+     */
+    ASSISTANT_UPLOAD(Permission.PATIENT_READ, Permission.PATIENT_READ, 15);
 
     private final Permission readPermission;
     private final Permission writePermission;
@@ -43,6 +49,11 @@ public enum FileOwnerType {
 
     public Permission writePermission() {
         return writePermission;
+    }
+
+    /** Only the user it belongs to may read it, and the generic file routes do not take or list it. */
+    public boolean personal() {
+        return this == ASSISTANT_UPLOAD;
     }
 
     public long maxBytes() {
