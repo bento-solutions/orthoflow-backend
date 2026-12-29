@@ -503,6 +503,12 @@ server:
   # so getRemoteAddr() is the client everywhere: audit log, sign-in sessions,
   # rate limits (ClientAddress). Traefik discards X-Forwarded-For sent by clients.
   forward-headers-strategy: native
+  # Lists and records are JSON, which shrinks to a fraction of its size. Text only: PDFs, photos
+  # and audio are compressed already, and event streams are left out so each event leaves at once.
+  compression:
+    enabled: true
+    min-response-size: 2KB
+    mime-types: application/json,application/problem+json,text/plain,text/csv
   tomcat:
     # Form-encoded posts only. JSON and text bodies are capped by
     # RequestBodyLimitFilter (64 KB public forms, 256 KB webhooks, 8 MB

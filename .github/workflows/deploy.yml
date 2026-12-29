@@ -20,14 +20,16 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/orthoflow-backend
 
 jobs:
-  # Tests, the image build and the API-contract check (ci.yml) pass before
-  # anything is built for the VPS (audit H5).
+  # Tests and the API-contract check (ci.yml). The image is built at the same time,
+  # not after, but `deploy` waits for both: nothing reaches the VPS, or the :latest
+  # tag, unless the tests pass (audit H5).
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      deploying: true
     secrets: inherit
 
   build:
-    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,19 +54,27 @@ jobs:
         with:
           context: .
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   deploy:
-    needs: build
+    needs: [ci, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: read
+      packages: write
     steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # :latest only ever names an image whose tests passed.
+      - name: Tag the tested image as latest
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:${{ needs.build.outputs.tag }}"
+
       - uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}

@@ -51,7 +51,7 @@ services:
       retries: 10
 
   backend:
-    image: orthoflow-parity-backend:${PARITY_TAG:-local}
+    image: orthoflow-parity-backend:${PARITY_BACKEND_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile
@@ -237,8 +237,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      # Start-up takes about 110 s on the server; failures before this do not count as unhealthy.
+      # While starting: asked every 3 s, and a slow start is not a failure for 3 minutes.
       start_period: 180s
+      start_interval: 3s
     networks:
       internal: {}
       proxy: {}
@@ -259,7 +260,7 @@ services:
       traefik.http.services.orthoflow-parity-api.loadbalancer.healthcheck.timeout: "5s"
 
   front:
-    image: orthoflow-parity-front:${PARITY_TAG:-local}
+    image: orthoflow-parity-front:${PARITY_FRONT_TAG:-local}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -273,6 +274,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+      start_interval: 1s
     networks:
       proxy: {}
     labels:

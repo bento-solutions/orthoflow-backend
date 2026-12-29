@@ -45,7 +45,8 @@ public class RegistrationLinkRetryService {
                 """, UUID.randomUUID(), practiceId, patientId, appointmentId, phone, language == null ? "fr" : language);
     }
 
-    @Scheduled(fixedDelayString = "${orthoflow.booking.link-retry-interval-ms:60000}", initialDelay = 30_000)
+    @Scheduled(fixedDelayString = "${orthoflow.booking.link-retry-interval-ms:60000}",
+            initialDelayString = "${orthoflow.booking.link-retry-initial-delay-ms:30000}")
     public void tick() {
         processPendingRetries();
     }

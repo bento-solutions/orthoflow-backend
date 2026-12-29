@@ -170,4 +170,32 @@
 		</plugins>
 	</build>
 
+	<profiles>
+		<!-- CI's test job: the suite split over several JVMs at once, each on a database of
+		     its own, since the database tests empty and refill shared tables. Give the base
+		     address in ORTHOFLOW_TEST_DB_URL and create <name>_1 to <name>_N first:
+		     mvn verify -Pparallel-tests -Dtest.forks=3 -->
+		<profile>
+			<id>parallel-tests</id>
+			<properties>
+				<test.forks>3</test.forks>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<configuration>
+							<forkCount>${test.forks}</forkCount>
+							<reuseForks>true</reuseForks>
+							<environmentVariables>
+								<ORTHOFLOW_TEST_DB_URL>${env.ORTHOFLOW_TEST_DB_URL}_${surefire.forkNumber}</ORTHOFLOW_TEST_DB_URL>
+							</environmentVariables>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+
 </project>

@@ -54,7 +54,8 @@ public class OutboxProcessor {
         channelSenders.forEach(s -> senders.put(s.channel(), s));
     }
 
-    @Scheduled(fixedDelayString = "${orthoflow.messaging.sender.interval-ms:15000}", initialDelay = 20_000)
+    @Scheduled(fixedDelayString = "${orthoflow.messaging.sender.interval-ms:15000}",
+            initialDelayString = "${orthoflow.messaging.sender.initial-delay-ms:20000}")
     public void tick() {
         if (!properties.getSender().isEnabled()) {
             return;

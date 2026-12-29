@@ -43,6 +43,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = {
         "app.jwt.secret=test-only-secret-key-for-spring-db-tests-0123456789abcdef",
         "orthoflow.cors.allowed-origins=http://localhost:4200",
+        // The first run has a delay of its own: at the default 20 s it fell inside whichever test was running then.
+        "orthoflow.messaging.sender.initial-delay-ms=3600000",
+        "orthoflow.booking.link-retry-initial-delay-ms=3600000",
         "orthoflow.messaging.sender.interval-ms=3600000",
         "spring.main.banner-mode=off"})
 @Import(AssistantFlowTest.Scripted.class)

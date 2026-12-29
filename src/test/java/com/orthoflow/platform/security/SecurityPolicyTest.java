@@ -461,6 +461,15 @@ class SecurityPolicyTest {
     }
 
     @Test
+    void theBrowserKeepsThePreflightAnswerInsteadOfAskingBeforeEveryCall() throws Exception {
+        mockMvc.perform(request(HttpMethod.OPTIONS, "/patients")
+                        .header("Origin", "http://localhost:4200")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(result -> assertThat(result.getResponse().getHeader("Access-Control-Max-Age")).isEqualTo("7200"));
+    }
+
+    @Test
     void anUnlistedEndpointIsUnreachableToEveryRole() throws Exception {
         String path = "/some/endpoint/nobody/declared";
         for (String role : ALL_ROLES) {

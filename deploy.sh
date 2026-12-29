@@ -98,16 +98,23 @@ if [ -z "$CONTAINER" ]; then
 fi
 
 echo "Waiting for $PROJECT/$SERVICE ($CONTAINER) to become healthy..."
-for i in $(seq 1 90); do
+# Measured on the clock: Java can need two minutes on this one-core server when it is
+# busy, and a deploy that gave up at 90 s was reported as failed with the app coming up fine.
+DEADLINE=$((SECONDS + 240))
+restarts() { docker inspect -f '{{.RestartCount}}' "$CONTAINER" 2>/dev/null || echo 0; }
+RESTARTS="$(restarts)"
+while [ "$SECONDS" -lt "$DEADLINE" ]; do
   status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealthcheck{{end}}' "$CONTAINER" 2>/dev/null || echo missing)"
+  # A container that restarts while we wait has crashed: no point waiting out the rest.
+  [ "$(restarts)" = "$RESTARTS" ] || status=crashed
   case "$status" in
     healthy|nohealthcheck)
-      echo "$PROJECT/$SERVICE up ($status) after ${i}s"
+      echo "$PROJECT/$SERVICE up ($status) after ${SECONDS}s"
       docker image prune -f >/dev/null 2>&1 || true
       exit 0
       ;;
-    unhealthy)
-      echo "ERROR: $PROJECT/$SERVICE reported unhealthy" >&2
+    unhealthy|crashed)
+      echo "ERROR: $PROJECT/$SERVICE is $status" >&2
       docker logs "$CONTAINER" --tail 80 >&2
       exit 1
       ;;
@@ -115,6 +122,6 @@ for i in $(seq 1 90); do
   sleep 1
 done
 
-echo "ERROR: $PROJECT/$SERVICE did not become healthy within 90s (last status: ${status:-unknown})" >&2
+echo "ERROR: $PROJECT/$SERVICE did not become healthy within 240s (last status: ${status:-unknown})" >&2
 docker logs "$CONTAINER" --tail 80 >&2
 exit 1

@@ -23,6 +23,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -390,6 +391,10 @@ public class SecurityConfig {
         // moves to a cookie (see the audit's H5), turn this back on together
         // with CSRF protection.
         configuration.setAllowCredentials(false);
+        // The browser asks permission (an OPTIONS request) before each call to another origin and
+        // forgets the answer after five seconds unless told otherwise, so nearly every API call
+        // cost a second round trip. Two hours is the longest Chrome keeps it.
+        configuration.setMaxAge(Duration.ofHours(2));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

@@ -211,7 +211,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 45s
+      # While starting: asked every 3 s, and a slow start is not a failure for 3 minutes.
+      start_period: 180s
+      start_interval: 3s
     networks:
       internal: {}
       proxy: {}
@@ -243,6 +245,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+      start_interval: 1s
     networks:
       proxy: {}
     labels:

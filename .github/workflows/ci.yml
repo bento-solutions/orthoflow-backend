@@ -8,7 +8,12 @@ name: Backend CI
 on:
   pull_request:
     branches: [main, feature/denteam-parity]
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      # Set by the deploy workflows, which build the real image beside this one.
+      deploying:
+        type: boolean
+        default: false
   workflow_dispatch: {}
 
 permissions:
@@ -31,9 +36,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 20
     env:
       ORTHOFLOW_TEST_DB_URL: jdbc:postgresql://localhost:5432/orthoflow_test
       ORTHOFLOW_TEST_DB_USER: postgres
@@ -48,11 +53,30 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      # Three test JVMs at once (the runner has four cores), each on a database of its
+      # own, and without the development profile's SQL and security traces: they were
+      # 26 MB of log per run.
       - name: Compile and run tests
-        run: mvn -B verify
+        env:
+          LOGGING_LEVEL_ORG_HIBERNATE_SQL: WARN
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: WARN
+          SPRING_JPA_SHOW_SQL: 'false'
+          PGPASSWORD: postgres
+        run: |
+          for n in 1 2 3; do psql -qh localhost -U postgres -c "CREATE DATABASE orthoflow_test_$n"; done
+          mvn -B verify -Pparallel-tests -Dtest.forks=3
 
-      - name: Build image (no push) to catch Dockerfile regressions
-        run: docker build -t orthoflow-backend:ci .
+  image:
+    # Catches Dockerfile regressions on a pull request. A deploy builds the real image instead.
+    if: ${{ !inputs.deploying }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          cache-from: type=gha
 
   openapi-drift:
     # AUDIT.md Appendix B / P1#22: 84 frontend HTTP call sites against 67
@@ -74,9 +98,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 20
     steps:
       # backend and frontend are separate repos (docs/adr/0004), so this
       # job checks out both explicitly — the backend to build and boot,
@@ -105,16 +129,16 @@ jobs:
 
       - name: Build backend jar
         working-directory: backend
-        run: mvn -B -DskipTests package
+        run: mvn -B package -Dmaven.test.skip=true
 
       - name: Boot backend against the CI database
         working-directory: backend
         run: |
           nohup java -jar target/*.jar > backend.log 2>&1 &
           echo $! > backend.pid
-          for i in $(seq 1 30); do
+          for i in $(seq 1 60); do
             curl -sf http://localhost:8080/api/v1/actuator/health && exit 0
-            sleep 2
+            sleep 1
           done
           echo "Backend did not become healthy in time"; cat backend.log; exit 1
 

@@ -1,11 +1,10 @@
 name: Deploy parity environment
 
-# push to new-design (in either repo) -> CI, then build both images on the
-# runner, stream them to the VPS with `docker load`, put both parity checkouts
-# on the commits built and start them (deploy-parity.sh, prebuilt mode):
-# https://orthoflow.bento212.com. The VPS (1 vCPU, 4 GB, shared with production
-# and the CRM) never builds. Production (main -> deploy.yml, project "ortho")
-# is never touched.
+# push to new-design -> test and build this repo's image at the same time on GitHub's
+# runners, then stream the image to the VPS and start it (deploy-parity.sh backend):
+# https://orthoflow.bento212.com. Only the backend is replaced: the other repo deploys
+# itself. The VPS (1 vCPU, 4 GB, shared with production and the CRM) never builds.
+# Production (main -> deploy.yml, project "ortho") is never touched.
 #
 # Since 3 Dec 2026 this environment shows new-design; it showed
 # feature/denteam-parity before.
@@ -18,67 +17,57 @@ on:
       - '.github/workflows/ci.yml'
   workflow_dispatch: {}
 
-# A push to each repo fires its own run; on the box they queue behind one lock,
-# and each run deploys the newest commits of both repos.
+# One run at a time per repo; the two repos queue behind one lock on the box.
 concurrency:
   group: deploy-parity-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  # Deployed only after the tests pass (audit H5).
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      deploying: true
     secrets: inherit
 
-  deploy:
-    needs: ci
+  # Beside the tests, not after them: `deploy` waits for both.
+  image:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          repository: bento-solutions/orthoflow-backend
-          ref: new-design
-          path: backend
-
-      - uses: actions/checkout@v4
-        with:
-          repository: bento-solutions/orthoflow-front
-          ref: new-design
-          path: frontend
-
-      - id: meta
-        run: |
-          bsha="$(git -C backend rev-parse HEAD)"
-          fsha="$(git -C frontend rev-parse HEAD)"
-          {
-            echo "backend=$bsha"
-            echo "frontend=$fsha"
-            echo "tag=${bsha::12}-${fsha::12}"
-          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Build backend image
-        uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v6
         with:
-          context: backend
-          load: true
-          tags: orthoflow-parity-backend:${{ steps.meta.outputs.tag }}
+          context: .
+          tags: orthoflow-parity-backend:${{ github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
           cache-from: type=gha,scope=parity-backend
-          cache-to: type=gha,mode=max,scope=parity-backend
+          cache-to: type=gha,mode=max,scope=parity-backend,ignore-error=true
 
-      - name: Build frontend image
-        uses: docker/build-push-action@v6
+      - name: Compress
+        run: zstd -T0 -3 --rm "$RUNNER_TEMP/image.tar"
+
+      - uses: actions/upload-artifact@v4
         with:
-          context: frontend
-          build-args: CONFIG=parity
-          load: true
-          tags: orthoflow-parity-front:${{ steps.meta.outputs.tag }}
-          cache-from: type=gha,scope=parity-front
-          cache-to: type=gha,mode=max,scope=parity-front
+          name: image
+          path: ${{ runner.temp }}/image.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  # Deployed only after the tests pass (audit H5).
+  deploy:
+    needs: [ci, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
 
       - uses: webfactory/ssh-agent@v0.9.0
         with:
@@ -90,44 +79,33 @@ jobs:
           echo "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Load the images on the VPS
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
+      # Recompressed for the wire with gzip, which the VPS is sure to have.
+      - name: Load the image on the VPS
         run: |
-          docker save "orthoflow-parity-backend:$TAG" "orthoflow-parity-front:$TAG" | gzip -1 \
+          set -o pipefail
+          zstd -dc image.tar.zst | gzip -1 \
             | ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 \
-                "${{ secrets.DEPLOY_SSH_HOST }}" 'gunzip | docker load'
+                "${{ secrets.DEPLOY_SSH_HOST }}" 'docker load'
 
       - name: Start parity on the VPS
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          BSHA: ${{ steps.meta.outputs.backend }}
-          FSHA: ${{ steps.meta.outputs.frontend }}
         run: |
           {
-            printf 'TAG=%q BSHA=%q FSHA=%q\n' "$TAG" "$BSHA" "$FSHA"
+            printf 'SHA=%q\n' "$GITHUB_SHA"
             cat <<'REMOTE'
           set -euo pipefail
           cd /srv/bento/apps/orthoflow-parity
           exec 9>/tmp/orthoflow-parity-deploy.lock
           flock -w 1800 9
-          g() { GIT_TERMINAL_PROMPT=0 git -c http.version=HTTP/1.1 -c credential.helper= -c http.https://github.com/.extraheader= "$@"; }
-          # The checkouts carry the compose file and deploy-parity.sh: put them on
-          # the commits the images were built from. Explicit refspecs, as the
-          # clones may be single-branch; checkout refuses to overwrite a hand edit.
-          for pair in ".:$BSHA" "frontend:$FSHA"; do
-            dir="${pair%%:*}" sha="${pair#*:}"
-            g -C "$dir" fetch --quiet origin +refs/heads/new-design:refs/remotes/origin/new-design
-            git -C "$dir" checkout --quiet -B new-design "$sha"
-            git -C "$dir" branch --quiet --set-upstream-to=origin/new-design new-design
-            echo "$dir: new-design @ ${sha::12}"
-          done
-          PARITY_PREBUILT_TAG="$TAG" ./deploy-parity.sh
-          # Keep the running tag and the one before it, for a quick rollback.
-          for repo in orthoflow-parity-backend orthoflow-parity-front; do
-            docker image ls "$repo" --format '{{.Tag}}' | grep -vx "$TAG" | tail -n +2 \
-              | xargs -r -I{} docker image rm "$repo:{}" >/dev/null || true
-          done
+          docker tag "orthoflow-parity-backend:$SHA" "orthoflow-parity-backend:${SHA::12}"
+          docker image rm "orthoflow-parity-backend:$SHA" >/dev/null
+          # This checkout carries the compose file and deploy-parity.sh: put it on the commit
+          # the image was built from. An explicit refspec, as the clone may be single-branch;
+          # checkout refuses to overwrite a hand edit.
+          GIT_TERMINAL_PROMPT=0 git -c http.version=HTTP/1.1 -c credential.helper= -c http.https://github.com/.extraheader= \
+            fetch --quiet origin +refs/heads/new-design:refs/remotes/origin/new-design
+          git checkout --quiet -B new-design "$SHA"
+          git branch --quiet --set-upstream-to=origin/new-design new-design
+          ./deploy-parity.sh backend "${SHA::12}"
           REMOTE
           } | ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 \
                 "${{ secrets.DEPLOY_SSH_HOST }}" 'bash -s'
