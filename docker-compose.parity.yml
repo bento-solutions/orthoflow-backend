@@ -208,6 +208,13 @@ services:
       WHATSAPP_INBOUND_FROM: ${WHATSAPP_INBOUND_FROM:-any}
       WHATSAPP_LANDING_MARKER: ${WHATSAPP_LANDING_MARKER:-}
       WHATSAPP_PRACTICE_ID: ${WHATSAPP_PRACTICE_ID:-00000000-0000-0000-0000-000000000001}
+      WHATSAPP_EMERGENCY_MARKER: ${WHATSAPP_EMERGENCY_MARKER:-URGENT}
+      # Online booking from the clinic's landing pages (dental.crmbento.com, lportho.crmbento.com):
+      # the account whose clinic and practitioner receive the visits. dental.crmbento.com calls the
+      # API from the browser, so it must also be in CORS_ALLOWED_ORIGINS.
+      ORTHOFLOW_BOOKING_DOCTOR_EMAIL: ${ORTHOFLOW_BOOKING_DOCTOR_EMAIL:-ortho@crmbento.com}
+      BOOKING_DIRECT_BOOK: ${BOOKING_DIRECT_BOOK:-true}
+      BAILEYS_PHONE_NUMBER: ${BAILEYS_PHONE_NUMBER:-}
       # The chat assistant (Settings > Assistant): uses the vendor keys above; see application.yml.
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-deepseek}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-deepseek-v4-pro}
