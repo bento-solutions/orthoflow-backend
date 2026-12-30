@@ -37,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -154,7 +155,7 @@ public class DirectBookingService {
         }
 
         // Step (d): Queue WhatsApp confirmation asynchronously via outbox with clinic Google Maps location.
-        var localStart = request.startsAt().atZoneSameInstant(core.zone());
+        var localStart = core.appointment().getDateTime().atZoneSameInstant(core.zone());
         messages.enqueue(OutgoingMessage.builder()
                 .practiceId(core.practiceId())
                 .channel(MessageChannel.WHATSAPP)
@@ -200,14 +201,15 @@ public class DirectBookingService {
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?::text))", Object.class, "booking:" + practiceId);
 
         ZoneId zone = practiceZone.of(practiceId);
+        OffsetDateTime startsAt = request.start(zone);
         OffsetDateTime now = OffsetDateTime.now();
-        if (request.startsAt().isBefore(now.plusHours(settings.leadTimeHours()))
-                || request.startsAt().isAfter(now.plusDays(settings.maxDaysAhead()))) {
+        if (startsAt.isBefore(now.plusHours(settings.leadTimeHours()))
+                || startsAt.isAfter(now.plusDays(settings.maxDaysAhead()))) {
             throw new ValidationException("That time cannot be booked online");
         }
-        LocalDate day = request.startsAt().atZoneSameInstant(zone).toLocalDate();
+        LocalDate day = startsAt.atZoneSameInstant(zone).toLocalDate();
         List<SlotFinder.Hold> dayHolds = holdsForDay(practiceId, day, zone);
-        if (!slotFinder.isFree(practiceId, request.startsAt(), type.getDefaultDurationMinutes(), requestedPractitionerId, dayHolds)) {
+        if (!slotFinder.isFree(practiceId, startsAt, type.getDefaultDurationMinutes(), requestedPractitionerId, dayHolds)) {
             throw new ConflictException("That time is no longer available. Please pick another.");
         }
 
@@ -216,7 +218,7 @@ public class DirectBookingService {
         if (practitionerId == null) {
             var activePractitioners = practitionerService.list(practiceId, false);
             for (var p : activePractitioners) {
-                if (slotFinder.isFree(practiceId, request.startsAt(), type.getDefaultDurationMinutes(), p.id(), dayHolds)) {
+                if (slotFinder.isFree(practiceId, startsAt, type.getDefaultDurationMinutes(), p.id(), dayHolds)) {
                     practitionerId = p.id();
                     doctorName = p.displayName();
                     break;
@@ -250,7 +252,7 @@ public class DirectBookingService {
         // Step (b): Create the appointment atomically for the chosen slot.
         AppointmentRequest appointmentReq = new AppointmentRequest();
         appointmentReq.setPatientId(patientId);
-        appointmentReq.setDateTime(request.startsAt());
+        appointmentReq.setDateTime(startsAt);
         appointmentReq.setDurationMinutes(type.getDefaultDurationMinutes());
         appointmentReq.setAppointmentTypeId(type.getId());
         appointmentReq.setPractitionerId(practitionerId);
@@ -277,7 +279,7 @@ public class DirectBookingService {
 
     private static DirectBookResponse honeypotResponse(DirectBookRequest request) {
         UUID fakeId = UUID.randomUUID();
-        return new DirectBookResponse(reference(fakeId), fakeId, request.startsAt(), 30,
+        return new DirectBookResponse(reference(fakeId), fakeId, request.start(ZoneOffset.UTC), 30,
                 null, null, null, null, null, false, false, false);
     }
 
