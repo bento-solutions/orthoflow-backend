@@ -28,7 +28,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RetrocessionController {
 
-    private final RetrocessionService service;
     private final RetrocessionRuleService ruleService;
     private final StatementService statements;
     private final RetrocessionAccess access;
@@ -42,7 +41,7 @@ public class RetrocessionController {
                                @RequestParam(required = false) UUID practitionerId,
                                @RequestParam(required = false) List<PaymentMethod> method,
                                @RequestParam(required = false) List<InvoiceStatus> status) {
-        return service.simulate(currentUser.requirePracticeId(), access.narrow(practitionerId), from, to, new Filters(method, status));
+        return statements.simulate(currentUser.requirePracticeId(), access.narrow(practitionerId), from, to, new Filters(method, status));
     }
 
     @GetMapping("/simulation/export")
@@ -54,7 +53,7 @@ public class RetrocessionController {
                                                    @RequestParam(defaultValue = "pdf") String format,
                                                    @RequestParam(defaultValue = "fr") String lang) {
         UUID practice = currentUser.requirePracticeId();
-        Simulation s = service.simulate(practice, access.narrow(practitionerId), from, to, new Filters(method, status));
+        Simulation s = statements.simulate(practice, access.narrow(practitionerId), from, to, new Filters(method, status));
         return exportService.respond(RetrocessionTables.simulation(s, lang), format, "retrocessions-" + from + "-" + to, practice, lang);
     }
 

@@ -260,6 +260,73 @@ class RetrocessionDbTest {
     }
 
     @Test
+    void theSimulationOfAValidatedPeriodStillShowsWhatWasValidated() {
+        advance("100", LocalDate.of(2026, 3, 5));
+        PractitionerFigures before = figuresFor(FROM, TO, null);
+        assertThat(before.validated()).isFalse();
+        assertThat(before.statements()).isEmpty();
+        assertThat(before.net()).isEqualByComparingTo("90.00");
+
+        StatementView v = statements.validate(practice, user, request());
+        PractitionerFigures after = figuresFor(FROM, TO, null);
+
+        assertThat(v.net()).isEqualByComparingTo("90.00");
+        assertThat(after.net()).isEqualByComparingTo("90.00");
+        assertThat(after.advancesApplied()).isEqualByComparingTo("100.00");
+        assertThat(after.settlements()).hasSize(1);
+        assertThat(after.validated()).isTrue();
+        assertThat(after.statements()).extracting(CoveringStatement::number).containsExactly(v.number());
+        assertThat(statements.simulate(practice, null, FROM, TO, null).totalNet()).isEqualByComparingTo("90.00");
+
+        // Money that comes in afterwards does not change a closed period.
+        allocate(invoiceA, "100", "CASH", LocalDate.of(2026, 3, 20), false);
+        assertThat(figuresFor(FROM, TO, null).gross()).isEqualByComparingTo("190.00");
+
+        // Voiding reopens it: the advance is free again and the new payment counts.
+        statements.voidStatement(practice, user, v.id(), "redo");
+        PractitionerFigures reopened = figuresFor(FROM, TO, null);
+        assertThat(reopened.validated()).isFalse();
+        assertThat(reopened.statements()).isEmpty();
+        assertThat(reopened.gross()).isEqualByComparingTo("228.00");
+        assertThat(reopened.advancesApplied()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void aWiderSimulationKeepsCountingTheAdvancesAStatementInItUsed() {
+        advance("100", LocalDate.of(2026, 3, 5));
+        StatementView v = statements.validate(practice, user, request());
+        allocate(invoiceA, "100", "CASH", LocalDate.of(2026, 4, 10), false); // 38 more, in April
+        advance("30", LocalDate.of(2026, 4, 2));
+
+        PractitionerFigures f = figuresFor(FROM, LocalDate.of(2026, 4, 30), null);
+
+        assertThat(f.validated()).isFalse();
+        assertThat(f.statements()).extracting(CoveringStatement::number).containsExactly(v.number());
+        assertThat(f.gross()).isEqualByComparingTo("228.00");
+        assertThat(f.advancesApplied()).isEqualByComparingTo("130.00");
+        assertThat(f.net()).isEqualByComparingTo("98.00");
+
+        // April alone has no statement, and the March advance is gone.
+        PractitionerFigures april = figuresFor(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 30), null);
+        assertThat(april.statements()).isEmpty();
+        assertThat(april.advancesApplied()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void otherFiltersOnAValidatedPeriodAreCalculatedButSayTheStatementExists() {
+        StatementView v = statements.validate(practice, user, request());
+        PractitionerFigures f = figuresFor(FROM, TO, new Filters(List.of(com.orthoflow.billing.domain.model.PaymentMethod.CARD), null));
+        assertThat(f.validated()).isFalse();
+        assertThat(f.gross()).isEqualByComparingTo("0");
+        assertThat(f.statements()).extracting(CoveringStatement::number).containsExactly(v.number());
+    }
+
+    private PractitionerFigures figuresFor(LocalDate from, LocalDate to, Filters filters) {
+        return statements.simulate(practice, doctor, from, to, filters).practitioners().stream()
+                .filter(p -> p.practitionerId().equals(doctor)).findFirst().orElseThrow();
+    }
+
+    @Test
     void payoutsCannotExceedTheNetAndBlockVoiding() {
         StatementView v = statements.validate(practice, user, request());
 

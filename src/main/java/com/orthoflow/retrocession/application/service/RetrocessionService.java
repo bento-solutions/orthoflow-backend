@@ -115,7 +115,7 @@ public class RetrocessionService {
         BigDecimal applied = r.gross().subtract(remaining);
         return new PractitionerFigures(r.practitionerId(), practitioner == null ? null : practitioner.getDisplayName(),
                 r.base(), r.labDeduction(), r.variable(), r.fixed(), r.adjustment(), r.gross(), totalOutstanding, applied,
-                remaining, settlements, r.lines().stream().map(RetrocessionService::toView).toList());
+                remaining, settlements, r.lines().stream().map(RetrocessionService::toView).toList(), false, List.of());
     }
 
     private Unattributed unattributed(UUID practiceId, List<RetrocessionRule> applicable, LocalDate from, LocalDate to, Filters f) {

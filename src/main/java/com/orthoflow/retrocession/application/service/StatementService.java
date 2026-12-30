@@ -31,6 +31,8 @@ import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Validated retrocession statements: the frozen record of what a practitioner was
@@ -60,6 +62,59 @@ public class StatementService {
     private final PdfService pdfService;
     private final LetterheadProvider letterheadProvider;
     private final DocumentNumbers documentNumbers;
+
+    // ── Simulate ──
+    /**
+     * What the simulation screen shows. A period that has been validated is closed: its statement's own figures
+     * are shown, since a fresh calculation would leave out the advances that statement has already used up. A
+     * wider period that contains statements is calculated afresh, with those advances still counted as deducted.
+     */
+    @Transactional(readOnly = true)
+    public Simulation simulate(UUID practiceId, UUID practitionerId, LocalDate from, LocalDate to, Filters filters) {
+        Simulation fresh = retrocessions.simulate(practiceId, practitionerId, from, to, filters);
+        Map<UUID, List<StatementSummary>> covering = list(practiceId, practitionerId, from, to, false).stream()
+                .collect(Collectors.groupingBy(StatementSummary::practitionerId));
+        List<PractitionerFigures> figures = fresh.practitioners().stream()
+                .map(f -> covering.containsKey(f.practitionerId())
+                        ? withStatements(practiceId, f, fresh, covering.get(f.practitionerId())) : f)
+                .toList();
+        return new Simulation(from, to, fresh.filters(), figures, sum(figures, PractitionerFigures::gross),
+                sum(figures, PractitionerFigures::net), fresh.unattributed());
+    }
+
+    private PractitionerFigures withStatements(UUID practiceId, PractitionerFigures f, Simulation fresh, List<StatementSummary> covering) {
+        List<CoveringStatement> refs = covering.stream().sorted(Comparator.comparing(StatementSummary::from))
+                .map(s -> new CoveringStatement(s.id(), s.number(), s.from(), s.to())).toList();
+        // Live statements of one practitioner never overlap, so one for exactly this period is the only one.
+        if (covering.size() == 1 && covering.get(0).from().equals(fresh.from()) && covering.get(0).to().equals(fresh.to())) {
+            StatementView s = get(practiceId, covering.get(0).id());
+            if (fresh.filters().equals(Filters.none()) || fresh.filters().equals(s.filters())) {
+                return new PractitionerFigures(f.practitionerId(), f.practitionerName(), s.base(), s.labDeduction(), s.variable(),
+                        s.fixed(), s.adjustment(), s.gross(), f.advancesOutstanding().add(s.advancesDeducted()), s.advancesDeducted(),
+                        s.net(), s.settlements(), s.lines(), true, refs);
+            }
+        }
+        List<AdvanceSettlement> settlements = new ArrayList<>();
+        covering.stream().filter(s -> !s.from().isBefore(fresh.from()) && !s.to().isAfter(fresh.to()))
+                .sorted(Comparator.comparing(StatementSummary::from))
+                .forEach(s -> settlements.addAll(get(practiceId, s.id()).settlements()));
+        BigDecimal used = settlements.stream().map(AdvanceSettlement::applied).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remaining = f.gross().subtract(used).max(BigDecimal.ZERO);
+        for (AdvanceSettlement s : f.settlements()) {
+            BigDecimal applied = s.applied().min(remaining);
+            if (applied.signum() > 0) {
+                settlements.add(new AdvanceSettlement(s.advanceId(), s.advanceDate(), s.advanceAmount(), applied));
+                remaining = remaining.subtract(applied);
+            }
+        }
+        BigDecimal applied = settlements.stream().map(AdvanceSettlement::applied).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new PractitionerFigures(f.practitionerId(), f.practitionerName(), f.base(), f.labDeduction(), f.variable(), f.fixed(),
+                f.adjustment(), f.gross(), f.advancesOutstanding().add(used), applied, remaining, settlements, f.lines(), false, refs);
+    }
+
+    private static BigDecimal sum(List<PractitionerFigures> figures, Function<PractitionerFigures, BigDecimal> amount) {
+        return figures.stream().map(amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
     // ── Validate ──
     @Transactional

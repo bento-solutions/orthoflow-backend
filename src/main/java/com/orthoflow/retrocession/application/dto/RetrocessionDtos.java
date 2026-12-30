@@ -55,10 +55,19 @@ public final class RetrocessionDtos {
     public record AdvanceSettlement(UUID advanceId, LocalDate advanceDate, BigDecimal advanceAmount, BigDecimal applied) {
     }
 
+    /** A validated statement that already covers all or part of the period. */
+    public record CoveringStatement(UUID id, String number, LocalDate from, LocalDate to) {
+    }
+
+    /**
+     * {@code validated}: these are the frozen figures of the statement for exactly this period, not a new
+     * calculation. {@code statements}: what already covers any of the period, so nothing more can be validated on it.
+     */
     public record PractitionerFigures(UUID practitionerId, String practitionerName, BigDecimal base, BigDecimal labDeduction,
                                       BigDecimal variable, BigDecimal fixed, BigDecimal adjustment, BigDecimal gross,
                                       BigDecimal advancesOutstanding, BigDecimal advancesApplied, BigDecimal net,
-                                      List<AdvanceSettlement> settlements, List<LineView> lines) {
+                                      List<AdvanceSettlement> settlements, List<LineView> lines,
+                                      boolean validated, List<CoveringStatement> statements) {
     }
 
     public record UnattributedInvoice(UUID invoiceId, String invoiceNumber, LocalDate date, BigDecimal amount) {
