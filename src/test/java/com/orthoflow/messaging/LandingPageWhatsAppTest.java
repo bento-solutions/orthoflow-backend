@@ -222,7 +222,7 @@ class LandingPageWhatsAppTest extends SpringDbTest {
             return day.getKey().atTime(LocalTime.parse(day.getValue().get(0))).atZone(casablanca).toOffsetDateTime();
         });
         tenancy.callAs(practice, () -> booking.submit(token, new Submit(type, null, slot, "Salma", "Idrissi", "06 00 00 00 04", null, null,
-                null, "fr", true, null, "LANDING_PAGE")));
+                null, "fr", true, null, "LANDING_PAGE", null)));
     }
 
     @Test

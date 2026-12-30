@@ -66,7 +66,7 @@ class RegistrationFormValidationTest {
         var submit = new BookingDtos.Submit(
                 UUID.randomUUID(), UUID.randomUUID(), OffsetDateTime.now().plusDays(2),
                 "Test", "Test", "0687989887", "achraf.ouajid@bentosolutions,com",
-                LocalDate.now(), "Notes", "fr", true, "", null
+                LocalDate.now(), "Notes", "fr", true, "", null, null
         );
 
         assertThat(submit.email()).isEqualTo("achraf.ouajid@bentosolutions.com");

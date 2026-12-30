@@ -80,6 +80,17 @@ class BookingAbuseLimitsTest extends SpringDbTest {
         return jdbc.queryForObject("SELECT count(*) FROM booking_requests WHERE practice_id = ?", Integer.class, practice);
     }
 
+    /** A clinic's own landing page sends requests here; its visitors' phones can have old time-zone rules too. */
+    @Test
+    void aRequestIsKeptAtTheTimeShownWhateverOffsetThePhoneWorkedOut() {
+        OffsetDateTime shown = slots.get(4);
+        tenancy.callAs(practice, () -> booking.submit(token, new Submit(type, null, shown.minusHours(1), "Salma", "Idrissi", "0600001111", null,
+                null, null, "fr", true, null, "LANDING_PAGE", shown.toLocalDateTime())));
+
+        assertThat(jdbc.queryForObject("SELECT starts_at FROM booking_requests WHERE practice_id = ?", OffsetDateTime.class, practice).toInstant())
+                .isEqualTo(shown.toInstant());
+    }
+
     @Test
     void aPhoneNumberThatCannotBeOneIsRefused() {
         assertThatThrownBy(() -> request(0, "abc", null)).isInstanceOf(ValidationException.class);

@@ -26,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -168,6 +169,39 @@ class DirectBookingIntegrationTest extends SpringDbTest {
                 .contains("12 rue des Tests")
                 .contains("https://www.google.com/maps/search/?api=1&query=")
                 .doesNotContain("/public/register/");
+    }
+
+    /**
+     * An offered time is booked at that time even when the visitor's phone has out-of-date time-zone rules and
+     * works out an offset an hour off, as phones did after Morocco went back to GMT on 2026-09-20.
+     */
+    @Test
+    void booksTheTimeShownWhateverOffsetThePhoneWorkedOut() {
+        OffsetDateTime shown = slots.get(2);
+        LocalDateTime onTheClinicClock = shown.toLocalDateTime();
+        OffsetDateTime wrongMoment = shown.minusHours(1);
+
+        DirectBookResponse res = tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
+                new DirectBookRequest(typeId, null, wrongMoment, "Salma Benali", "0612345678", "+212", null, "fr", true, null, null, onTheClinicClock),
+                null, "127.0.0.1"));
+
+        assertThat(res.startsAt().toInstant()).isEqualTo(shown.toInstant());
+        assertThat(jdbc.queryForObject("SELECT date_time FROM appointments WHERE id = ?", OffsetDateTime.class, res.appointmentId()).toInstant())
+                .isEqualTo(shown.toInstant());
+        assertThat(jdbc.queryForObject("SELECT body FROM message_outbox WHERE related_id = ?", String.class, res.appointmentId()))
+                .contains(onTheClinicClock.toLocalTime().toString());
+    }
+
+    @Test
+    void takesTheShownTimeAloneAndRefusesABookingWithNoTime() {
+        DirectBookResponse res = tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
+                new DirectBookRequest(typeId, null, null, "Salma Benali", "0612345678", "+212", null, "fr", true, null, null, slots.get(3).toLocalDateTime()),
+                null, "127.0.0.1"));
+        assertThat(res.startsAt().toInstant()).isEqualTo(slots.get(3).toInstant());
+
+        assertThatThrownBy(() -> tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
+                new DirectBookRequest(typeId, null, null, "Salma Benali", "0612345679", "+212", null, "fr", true, null, null),
+                null, "127.0.0.1"))).isInstanceOf(ValidationException.class);
     }
 
     /** The page repeats this to the patient, so it must not promise a message that the sender will cancel. */

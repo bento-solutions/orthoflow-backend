@@ -250,12 +250,13 @@ public class BookingService {
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?::text))", Object.class, "booking:" + practiceId);
         enforceLimits(practiceId, r, proven);
         ZoneId zone = practiceZone.of(practiceId);
+        OffsetDateTime startsAt = r.start(zone);
         OffsetDateTime now = OffsetDateTime.now();
-        if (r.startsAt().isBefore(now.plusHours(s.leadTimeHours())) || r.startsAt().isAfter(now.plusDays(s.maxDaysAhead()))) {
+        if (startsAt.isBefore(now.plusHours(s.leadTimeHours())) || startsAt.isAfter(now.plusDays(s.maxDaysAhead()))) {
             throw new ValidationException("That time cannot be booked online");
         }
-        LocalDate day = r.startsAt().atZoneSameInstant(zone).toLocalDate();
-        if (!slotFinder.isFree(practiceId, r.startsAt(), type.getDefaultDurationMinutes(), r.practitionerId(), holds(practiceId, day, zone))) {
+        LocalDate day = startsAt.atZoneSameInstant(zone).toLocalDate();
+        if (!slotFinder.isFree(practiceId, startsAt, type.getDefaultDurationMinutes(), r.practitionerId(), holds(practiceId, day, zone))) {
             throw new ConflictException("That time is no longer available. Please pick another.");
         }
         UUID id = UUID.randomUUID();
@@ -263,7 +264,7 @@ public class BookingService {
                 INSERT INTO booking_requests (id, practice_id, appointment_type_id, practitioner_id, starts_at, duration_minutes, first_name, last_name,
                                               phone, email, date_of_birth, note, language, source, proven)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, practiceId, type.getId(), r.practitionerId(), r.startsAt(), type.getDefaultDurationMinutes(), r.firstName().trim(),
+                """, id, practiceId, type.getId(), r.practitionerId(), startsAt, type.getDefaultDurationMinutes(), r.firstName().trim(),
                 r.lastName().trim(), blankToNull(r.phone()), blankToNull(r.email()), r.dateOfBirth(), blankToNull(r.note()),
                 r.language() == null ? "fr" : r.language(), r.fromLandingPage() ? "LANDING_PAGE" : "BOOKING_PAGE", proven);
         if (r.fromLandingPage()) {
@@ -284,8 +285,8 @@ public class BookingService {
             acknowledge(practiceId, id, r);
         }
         notifier.toPermission(practiceId, Permission.BOOKING_REVIEW, MessagePurpose.BOOKING_RECEIVED, "Nouvelle demande de rendez-vous",
-                r.firstName().trim() + " " + r.lastName().trim() + " — " + DAY.format(r.startsAt().atZoneSameInstant(zone)) + " à "
-                        + TIME.format(r.startsAt().atZoneSameInstant(zone)) + " (" + type.getNameFr() + ")", "BOOKING_REQUEST", id);
+                r.firstName().trim() + " " + r.lastName().trim() + " — " + DAY.format(startsAt.atZoneSameInstant(zone)) + " à "
+                        + TIME.format(startsAt.atZoneSameInstant(zone)) + " (" + type.getNameFr() + ")", "BOOKING_REQUEST", id);
         liveEvents.publish(practiceId, "booking-request", id);
         return new Received(reference(id));
     }
