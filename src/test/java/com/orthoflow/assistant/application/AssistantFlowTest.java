@@ -23,6 +23,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -265,12 +269,13 @@ class AssistantFlowTest extends SpringDbTest {
     @Test
     void timesAreReadAndBookedInTheClinicsZone() throws Exception {
         jdbc.update("UPDATE practices SET timezone = 'Asia/Dubai' WHERE id = ?", practice);
-        jdbc.update("INSERT INTO appointments (id, practice_id, patient_id, date_time, type) VALUES (?, ?, ?, '2027-03-02T05:00:00Z', 'Contrôle')",
-                UUID.randomUUID(), practice, patient);
+        LocalDate day = LocalDate.now().plusMonths(2); // still to come whenever this runs
+        jdbc.update("INSERT INTO appointments (id, practice_id, patient_id, date_time, type) VALUES (?, ?, ?, ?::timestamptz, 'Contrôle')",
+                UUID.randomUUID(), practice, patient, day + "T05:00:00Z");
         UUID type = UUID.randomUUID();
-        calls("appointments_list", Map.of("patientId", patient, "from", "2027-03-02T00:00:00+04:00", "to", "2027-03-03T00:00:00+04:00"));
-        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", "2027-03-02T10:00:00+01:00"));
-        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", "2027-03-02T10:00:00+04:00"));
+        calls("appointments_list", Map.of("patientId", patient, "from", day + "T00:00:00+04:00", "to", day.plusDays(1) + "T00:00:00+04:00"));
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", day + "T10:00:00+01:00"));
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", day + "T10:00:00+04:00"));
         says("Je vais créer le rendez-vous.");
         stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "son rendez-vous ?"));
 
@@ -278,17 +283,89 @@ class AssistantFlowTest extends SpringDbTest {
         model.seen.get(3).forEach(m -> {
             if (m.path("role").asText().equals("tool")) results.add(m.path("content").asText());
         });
-        assertThat(results.get(0)).contains("2027-03-02T09:00:00+04:00").doesNotContain("05:00:00Z");
+        assertThat(results.get(0)).contains(day + "T09:00:00+04:00").doesNotContain("05:00:00Z");
         assertThat(results.get(1)).startsWith("Error: not queued").contains("+04:00");
         assertThat(results.get(2)).startsWith("Queued as step 1");
 
         // The card the person confirms from names the appointment by the same hour.
         UUID appointment = jdbc.queryForObject("SELECT id FROM appointments WHERE patient_id = ?", UUID.class, patient);
-        calls("appointments_list", Map.of("patientId", patient, "from", "2027-03-02T00:00:00+04:00", "to", "2027-03-03T00:00:00+04:00"));
+        calls("appointments_list", Map.of("patientId", patient, "from", day + "T00:00:00+04:00", "to", day.plusDays(1) + "T00:00:00+04:00"));
         calls("appointments_update", Map.of("id", appointment, "notes", "x"));
         says("Je vais noter.");
         List<Event> events = stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "note ça"));
-        assertThat(the(events, "reply").at("/proposal/steps/0/names").toString()).contains("2027-03-02 09:00");
+        assertThat(the(events, "reply").at("/proposal/steps/0/names").toString()).contains(day + " 09:00");
+    }
+
+    /** Asked at the end of December for « mardi 5 janvier », a model gave the January just over, and it was booked. */
+    @Test
+    void nothingIsBookedInThePast() throws Exception {
+        UUID type = UUID.randomUUID(); // looked up only when the change is written
+        OffsetDateTime meant = inTheClinic(OffsetDateTime.now().plusDays(6));
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", inTheClinic(meant.minusYears(1)).toString()));
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type, "dateTime", meant.toString()));
+        says("Je vais créer le rendez-vous.");
+        JsonNode reply = the(stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "donne-lui un rendez-vous")), "reply");
+
+        assertThat(told(1)).startsWith("Error: not queued").contains("in the past").contains("now " + inTheClinic(OffsetDateTime.now()).getYear());
+        assertThat(told(2)).startsWith("Queued as step 1");
+        assertThat(reply.at("/proposal/steps")).hasSize(1);
+        assertThat(reply.at("/proposal/steps/0/arguments/dateTime").asText()).isEqualTo(meant.toString());
+    }
+
+    @Test
+    void anAppointmentIsNotMovedIntoThePastButAnOldOneCanStillBeAnnotated() throws Exception {
+        UUID old = UUID.randomUUID();
+        jdbc.update("INSERT INTO appointments (id, practice_id, patient_id, date_time, type) VALUES (?, ?, ?, now() - interval '3 days', 'Contrôle')",
+                old, practice, patient);
+        calls("appointments_update", Map.of("id", old, "dateTime", inTheClinic(OffsetDateTime.now().minusDays(1)).toString()));
+        calls("appointments_update", Map.of("id", old, "status", "NO_SHOW"));
+        says("Je note son absence.");
+        stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "il n'est pas venu"));
+
+        assertThat(told(1)).startsWith("Error: not queued").contains("in the past");
+        assertThat(told(2)).startsWith("Queued as step 1");
+    }
+
+    @Test
+    void someoneWhoWalksInIsStillBookedInTheSlotUnderWay() throws Exception {
+        UUID type = UUID.randomUUID(); // looked up only when the change is written
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type,
+                "dateTime", inTheClinic(OffsetDateTime.now().minusMinutes(10)).toString()));
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type,
+                "dateTime", inTheClinic(OffsetDateTime.now().minusMinutes(40)).toString()));
+        says("Je vais créer le rendez-vous.");
+        stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "elle est là maintenant"));
+
+        assertThat(told(1)).startsWith("Queued as step 1");
+        assertThat(told(2)).startsWith("Error: not queued").contains("in the past");
+    }
+
+    /** Spoken, a booking is written without a confirmation: nobody would see the wrong year first. */
+    @Test
+    void aSpokenBookingInThePastWritesNothing() throws Exception {
+        UUID type = UUID.randomUUID(); // looked up only when the change is written
+        calls("appointments_create", Map.of("patientId", patient, "appointmentTypeId", type,
+                "dateTime", inTheClinic(OffsetDateTime.now().minusYears(1)).toString()));
+        says("Quelle date ?");
+        speak("donne-lui un rendez-vous");
+
+        assertThat(told(1)).startsWith("Error: not queued").contains("in the past");
+        assertThat(count("appointments")).isZero();
+    }
+
+    /** The clinic's own offset on that day, to the minute: any other is refused for that reason first. */
+    private OffsetDateTime inTheClinic(OffsetDateTime when) {
+        ZoneId zone = ZoneId.of(jdbc.queryForObject("SELECT timezone FROM practices WHERE id = ?", String.class, practice));
+        return when.atZoneSameInstant(zone).truncatedTo(ChronoUnit.MINUTES).toOffsetDateTime();
+    }
+
+    /** What the model was told after its call number n of this conversation. */
+    private String told(int n) {
+        List<String> results = new ArrayList<>();
+        model.seen.get(model.seen.size() - 1).forEach(m -> {
+            if (m.path("role").asText().equals("tool")) results.add(m.path("content").asText());
+        });
+        return results.get(n - 1);
     }
 
     // ── Changes ──

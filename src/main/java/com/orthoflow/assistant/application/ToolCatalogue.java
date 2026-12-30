@@ -117,10 +117,11 @@ final class ToolCatalogue {
                     .fix("ownerType", "PATIENT_DOCUMENT").rename("ownerId", "patientId").require("ownerId"),
             create("appointments_create", "/appointments", "Book an appointment. Check the slot with appointments_list first.")
                     .require("patientId", "dateTime", "appointmentTypeId").hide("type", "status", "applianceStep")
-                    .hint("dateTime", "Start, in the clinic's time zone with its offset").hint("durationMinutes", "Left out: the type's usual duration")
+                    .hint("dateTime", "Start, still to come, in the clinic's time zone with its offset").upcoming("dateTime").hint("durationMinutes", "Left out: the type's usual duration")
                     .hint("ignoreBlocks", "true only when the person was told the slot falls on an absence or event and wants it anyway").alone(),
             update("appointments_update", "/appointments/{id}", "Move or change an appointment, or its status (CONFIRMED, CANCELLED, NO_SHOW…). Give only what changes.")
                     .hide("type", "applianceStep", "patientId")
+                    .hint("dateTime", "The new start, still to come, with the clinic's offset; left out when the appointment does not move").upcoming("dateTime")
                     .hint("ignoreBlocks", "true only when the person was told the slot falls on an absence or event and wants it anyway"),
             create("waiting_list_add", "/scheduling/waiting-list", "Put a patient on the waiting list for an earlier slot.")
                     .hint("preferredWeekdays", "1 (Monday) to 7, separated by commas").alone(),

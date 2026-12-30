@@ -26,6 +26,8 @@ final class ToolSpec {
     final Map<String, String[]> choices = new LinkedHashMap<>();
     final Set<String> hidden = new HashSet<>();
     final Set<String> required = new LinkedHashSet<>();
+    /** A moment that has to be still to come: the model can get the year wrong, above all around the new year. */
+    final Set<String> upcoming = new LinkedHashSet<>();
     /** The endpoint replaces the whole record: what the model leaves out is taken from this path first. */
     String mergeFrom;
     /** The least freedom at which a hands-free request runs it without asking; null: always asks. */
@@ -80,6 +82,11 @@ final class ToolSpec {
 
     ToolSpec require(String... arguments) {
         required.addAll(java.util.List.of(arguments));
+        return this;
+    }
+
+    ToolSpec upcoming(String argument) {
+        upcoming.add(argument);
         return this;
     }
 

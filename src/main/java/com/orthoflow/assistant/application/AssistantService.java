@@ -399,7 +399,9 @@ public class AssistantService {
         }
         String wrong = tools.check(name, arguments);
         if (wrong == null) wrong = badReference(arguments, queued.size());
-        if (wrong == null) wrong = AssistantTools.wrongOffset(arguments, zone(caller));
+        ZoneId zone = zone(caller);
+        if (wrong == null) wrong = AssistantTools.wrongOffset(arguments, zone);
+        if (wrong == null) wrong = tools.inThePast(name, arguments, ZonedDateTime.now(zone));
         if (wrong != null) return "Error: not queued, " + wrong + ". Call it again with the right arguments.";
         if (queued.size() >= props.getMaxQueuedCalls()) {
             return "Error: not queued, " + props.getMaxQueuedCalls() + " changes are already waiting. Reply now so the person can confirm them, then go on.";

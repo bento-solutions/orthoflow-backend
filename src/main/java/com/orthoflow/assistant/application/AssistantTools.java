@@ -22,10 +22,12 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -56,6 +58,8 @@ public class AssistantTools implements SmartInitializingSingleton {
     /** A moment as the API gives it: in UTC. */
     private static final Pattern UTC_MOMENT = Pattern.compile("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?Z$");
     private static final Pattern MOMENT = Pattern.compile("^\\d{4}-\\d\\d-\\d\\dT[0-9:.]+(Z|[+-]\\d\\d:\\d\\d)$");
+
+    private static final Duration SLOT_UNDER_WAY = Duration.ofMinutes(15);
 
     private enum In { PATH, QUERY, BODY, FILE }
 
@@ -320,6 +324,24 @@ public class AssistantTools implements SmartInitializingSingleton {
         for (JsonNode child : value) {
             String wrong = wrongOffset(child, zone);
             if (wrong != null) return wrong;
+        }
+        return null;
+    }
+
+    /**
+     * Refuses a visit before now, which the person may not notice on the card and never sees when they speak.
+     * The slot under way still counts as to come: someone who walks in is booked a few minutes after it began.
+     * People still record past visits themselves, on the agenda.
+     */
+    String inThePast(String name, JsonNode arguments, ZonedDateTime now) {
+        for (String argument : tools.get(name).spec.upcoming) {
+            String value = arguments.path(argument).asText("");
+            if (!MOMENT.matcher(value).matches()) continue; // not given, or refused already
+            OffsetDateTime at = OffsetDateTime.parse(value);
+            if (at.toInstant().isBefore(now.minus(SLOT_UNDER_WAY).toInstant())) {
+                return argument + " " + value + " is in the past: it is now " + now.truncatedTo(ChronoUnit.MINUTES).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                        + ". A date said without a year is the next one to come; if a past visit is really meant, tell the person to add it on the agenda";
+            }
         }
         return null;
     }
