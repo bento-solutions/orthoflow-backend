@@ -66,8 +66,8 @@ import java.util.UUID;
 /**
  * The patient's own insurer's care form, filled and handed to the front desk.
  *
- * <p>Which form: the clinic's choice for the insurer, else the form OrthoFlow knows for
- * the insurer's code (CNOPS for the public-sector mutuals, CNSS...), else OrthoFlow's
+ * <p>Which form: the clinic's choice for the insurer, else the form Vocaldent knows for
+ * the insurer's code (CNOPS for the public-sector mutuals, CNSS...), else Vocaldent's
  * statement of acts, which says plainly that it is not the insurer's sheet. Nothing is
  * guessed: a field the record lacks is left blank on the form and named in
  * {@code missing}, so the front desk completes it rather than discovering it at the insurer.
@@ -130,7 +130,7 @@ public class InsuranceFormService implements SessionInsuranceForms {
     }
 
     /**
-     * The form as issued, or with {@code overlay} only what OrthoFlow wrote, on blank
+     * The form as issued, or with {@code overlay} only what Vocaldent wrote, on blank
      * pages of the same size: to print onto the patient's own numbered paper form.
      */
     @Transactional(readOnly = true)
@@ -143,7 +143,7 @@ public class InsuranceFormService implements SessionInsuranceForms {
             return files.read(files.require(practiceId, f.getFileId()));
         }
         FormLayout layout = layouts.find(f.getFormCode())
-                .orElseThrow(() -> new ValidationException("This form is OrthoFlow's own statement; there is no insurer sheet to print onto"));
+                .orElseThrow(() -> new ValidationException("This form is Vocaldent's own statement; there is no insurer sheet to print onto"));
         return filler.fill(layout, layouts.template(layout), FormValuesMapper.map(snapshot(f)), true);
     }
 
@@ -303,7 +303,7 @@ public class InsuranceFormService implements SessionInsuranceForms {
         if (layout.isPresent()) {
             body.append("Imprimer « ").append(layout.get().name()).append(" »");
         } else {
-            body.append("Imprimer le relevé des actes (formulaire de l'assureur non disponible dans OrthoFlow : le joindre à la feuille du patient)");
+            body.append("Imprimer le relevé des actes (formulaire de l'assureur non disponible dans Vocaldent : le joindre à la feuille du patient)");
         }
         body.append(d.practitionerName() == null ? ", le faire signer et cacheter" : ", le faire signer et cacheter par " + d.practitionerName())
                 .append(", puis le remettre au patient.");
@@ -340,7 +340,7 @@ public class InsuranceFormService implements SessionInsuranceForms {
         BigDecimal total = lines.stream().map(Line::amount).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new FormData(insurerName, insurer == null ? null : insurer.code(),
                 layout.map(FormLayout::code).orElse(FormLayouts.GENERIC),
-                layout.map(FormLayout::name).orElse("Relevé des actes dentaires (OrthoFlow)"), purpose, careDate, insured,
+                layout.map(FormLayout::name).orElse("Relevé des actes dentaires (Vocaldent)"), purpose, careDate, insured,
                 beneficiary, relation, practitioner == null ? null : practitioner.getDisplayName(),
                 practitioner == null ? null : blankToNull(practitioner.getInpe()), blankToNull(lh.name()),
                 blankToNull(lh.address()), blankToNull(lh.city()), blankToNull(lh.phone()), agreementNumber, lines, total);

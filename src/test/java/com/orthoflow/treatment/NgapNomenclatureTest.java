@@ -59,6 +59,12 @@ class NgapNomenclatureTest extends SpringDbTest {
     }
 
     @Test
+    void theCodesOfOurOwnCarryTheProductsName() {
+        assertThat(nomenclature.search("ASD", null, 20)).hasSize(10)
+                .allSatisfy(act -> assertThat(act.notes()).contains("code interne Vocaldent").doesNotContain("OrthoFlow"));
+    }
+
+    @Test
     void searchingIgnoresCaseAndAccentsAndMatchesCodePrefixes() {
         assertThat(nomenclature.search("detartrage", null, 10)).extracting(NgapNomenclature.NgapAct::code).containsExactly("D708");
         assertThat(nomenclature.search("d70", null, 20)).extracting(NgapNomenclature.NgapAct::code)

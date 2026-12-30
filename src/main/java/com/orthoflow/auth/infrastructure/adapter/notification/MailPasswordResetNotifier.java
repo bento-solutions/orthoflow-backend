@@ -50,11 +50,11 @@ public class MailPasswordResetNotifier implements PasswordResetNotifier {
                 MimeMessageHelper helper = new MimeMessageHelper(mime, false, "UTF-8");
                 helper.setFrom(from);
                 helper.setTo(toEmail);
-                helper.setSubject("OrthoFlow : réinitialisation du mot de passe / password reset");
+                helper.setSubject("Vocaldent : réinitialisation du mot de passe / password reset");
                 helper.setText("""
                         Bonjour,
 
-                        Une réinitialisation du mot de passe de votre compte OrthoFlow a été demandée.
+                        Une réinitialisation du mot de passe de votre compte Vocaldent a été demandée.
                         Ce lien est valable 30 minutes et ne sert qu'une fois :
 
                         %s
@@ -63,7 +63,7 @@ public class MailPasswordResetNotifier implements PasswordResetNotifier {
 
                         —
 
-                        A password reset was requested for your OrthoFlow account. The link above works once, for 30 minutes.
+                        A password reset was requested for your Vocaldent account. The link above works once, for 30 minutes.
                         If you did not ask for it, ignore this message: your password stays the same.
                         """.formatted(resetUrl), false);
                 sender.send(mime);
