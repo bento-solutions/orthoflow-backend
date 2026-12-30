@@ -8,6 +8,7 @@ import com.orthoflow.auth.domain.model.Permission;
 import com.orthoflow.auth.infrastructure.security.JwtService;
 import com.orthoflow.common.security.AuthenticatedUser;
 import com.orthoflow.common.security.CurrentUserProvider;
+import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.team.application.service.PractitionerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -34,7 +36,7 @@ import java.util.stream.Collectors;
 public class MeController {
 
     public record Me(UUID id, String email, String role, UUID practiceId, List<String> permissions,
-                     UUID practitionerId) {
+                     UUID practitionerId, ClinicClock clinicClock) {
     }
 
     private final CurrentUserProvider currentUser;
@@ -42,6 +44,7 @@ public class MeController {
     private final SessionService sessionService;
     private final AuthService authService;
     private final JwtService jwtService;
+    private final PracticeZone practiceZone;
 
     @GetMapping
     public Me me() {
@@ -53,7 +56,8 @@ public class MeController {
                 .sorted()
                 .toList();
         UUID practitionerId = practitionerService.findIdByUser(user.id()).orElse(null);
-        return new Me(user.id(), user.email(), user.role(), user.practiceId(), permissions, practitionerId);
+        return new Me(user.id(), user.email(), user.role(), user.practiceId(), permissions, practitionerId,
+                ClinicClock.of(practiceZone.of(user.practiceId()), Instant.now()));
     }
 
     @PostMapping("/change-password")
