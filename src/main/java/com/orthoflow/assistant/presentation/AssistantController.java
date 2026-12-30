@@ -5,6 +5,7 @@ import com.orthoflow.assistant.application.AssistantException.Code;
 import com.orthoflow.assistant.application.AssistantFiles;
 import com.orthoflow.assistant.application.AssistantModel;
 import com.orthoflow.assistant.application.AssistantService;
+import com.orthoflow.assistant.application.Autonomy;
 import com.orthoflow.assistant.infrastructure.AssistantStore;
 import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.common.security.AuthenticatedUser;
@@ -73,12 +74,13 @@ public class AssistantController {
     }
 
     public record AssistantSettingsView(boolean configured, String model, boolean enabled, BigDecimal monthlyBudgetUsd,
-                                        BigDecimal spentThisMonthUsd, List<AssistantStore.Member> members) {
+                                        BigDecimal spentThisMonthUsd, Autonomy autonomy, List<AssistantStore.Member> members) {
     }
 
+    /** @param autonomy left out: as it was */
     public record AssistantSettingsUpdate(@NotNull Boolean enabled,
                                           @NotNull @DecimalMin("0") @DecimalMax("10000") BigDecimal monthlyBudgetUsd,
-                                          @NotNull List<UUID> userIds) {
+                                          @NotNull List<UUID> userIds, Autonomy autonomy) {
     }
 
     @GetMapping("/status")
@@ -139,7 +141,7 @@ public class AssistantController {
         UUID practice = currentUser.requirePracticeId();
         AssistantStore.Settings s = store.settings(practice);
         return new AssistantSettingsView(model.configured(), model.modelName(), s.enabled(), s.monthlyBudgetUsd(),
-                store.spentThisMonth(practice), store.members(practice));
+                store.spentThisMonth(practice), s.autonomy(), store.members(practice));
     }
 
     @PutMapping("/settings")
@@ -147,8 +149,9 @@ public class AssistantController {
         if (request.userIds().contains(null)) {
             throw new ValidationException("userIds: an id is missing");
         }
-        store.save(currentUser.requirePracticeId(), new AssistantStore.Settings(request.enabled(), request.monthlyBudgetUsd(),
-                new LinkedHashSet<>(request.userIds())), currentUser.requireUserId());
+        UUID practice = currentUser.requirePracticeId();
+        store.save(practice, new AssistantStore.Settings(request.enabled(), request.monthlyBudgetUsd(), new LinkedHashSet<>(request.userIds()),
+                request.autonomy() != null ? request.autonomy() : store.settings(practice).autonomy()), currentUser.requireUserId());
         return settings();
     }
 

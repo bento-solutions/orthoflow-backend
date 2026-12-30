@@ -1,10 +1,13 @@
 package com.orthoflow.reminders.application.service;
 
 import com.orthoflow.billing.domain.model.Invoice;
+import com.orthoflow.billing.domain.model.InvoiceStatus;
 import com.orthoflow.billing.domain.model.Payment;
 import com.orthoflow.billing.domain.model.PaymentPlanInstalment;
 import com.orthoflow.billing.infrastructure.adapter.persistence.InvoiceJpaRepository;
 import com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository;
+import com.orthoflow.common.exception.ConflictException;
+import com.orthoflow.common.exception.NotFoundException;
 import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.export.infrastructure.Cells;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
@@ -12,6 +15,7 @@ import com.orthoflow.messaging.application.service.DefaultTemplates;
 import com.orthoflow.messaging.application.service.MessageService;
 import com.orthoflow.messaging.domain.model.MessageChannel;
 import com.orthoflow.messaging.domain.model.MessagePurpose;
+import com.orthoflow.messaging.domain.model.OutboxMessage;
 import com.orthoflow.patient.application.port.PatientLookup;
 import com.orthoflow.patient.application.port.PatientSummary;
 import com.orthoflow.publicapi.application.service.PublicLinkService;
@@ -87,26 +91,32 @@ public class ReminderService {
             if (messages.alreadyQueued(key)) {
                 continue;
             }
-            // Include the personal registration link only when the patient's registration form is still incomplete.
-            String registrationSection = "";
-            if (!registrationService.isRegistrationCompleted(practiceId, p.id())) {
-                try {
-                    String link = registrationService.issuePersonalRegistrationUrl(practiceId, p.id());
-                    registrationSection = DefaultTemplates.registrationSnippet(p.preferredLanguage(), link);
-                } catch (RuntimeException ex) {
-                    log.warn("Could not attach registration link to reminder for patient {}: {}", p.id(), ex.getMessage());
-                }
-            }
-            messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(channel.get())
-                    .purpose(MessagePurpose.APPOINTMENT_REMINDER).patientId(p.id()).language(p.preferredLanguage())
-                    .variables(Map.of(
-                            "date", DAY.format(a.getDateTime().atZoneSameInstant(zone)),
-                            "time", TIME.format(a.getDateTime().atZoneSameInstant(zone)),
-                            "registrationSection", registrationSection))
-                    .relatedType("APPOINTMENT").relatedId(a.getId()).dedupeKey(key).build());
+            enqueueAppointmentReminder(practiceId, zone, a, p, channel.get(), key, null);
             queued++;
         }
         return queued;
+    }
+
+    /** Empty when the same reminder was queued meanwhile. */
+    private Optional<OutboxMessage> enqueueAppointmentReminder(UUID practiceId, ZoneId zone, Appointment a, PatientSummary p,
+                                                     MessageChannel channel, String key, UUID actorId) {
+        // Include the personal registration link only when the patient's registration form is still incomplete.
+        String registrationSection = "";
+        if (!registrationService.isRegistrationCompleted(practiceId, p.id())) {
+            try {
+                String link = registrationService.issuePersonalRegistrationUrl(practiceId, p.id());
+                registrationSection = DefaultTemplates.registrationSnippet(p.preferredLanguage(), link);
+            } catch (RuntimeException ex) {
+                log.warn("Could not attach registration link to reminder for patient {}: {}", p.id(), ex.getMessage());
+            }
+        }
+        return messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(channel)
+                .purpose(MessagePurpose.APPOINTMENT_REMINDER).patientId(p.id()).language(p.preferredLanguage())
+                .variables(Map.of(
+                        "date", DAY.format(a.getDateTime().atZoneSameInstant(zone)),
+                        "time", TIME.format(a.getDateTime().atZoneSameInstant(zone)),
+                        "registrationSection", registrationSection))
+                .relatedType("APPOINTMENT").relatedId(a.getId()).dedupeKey(key).createdBy(actorId).build());
     }
 
     /** A notice for every instalment due in {@code daysBefore} days (and the ones due today). */
@@ -162,25 +172,88 @@ public class ReminderService {
             if (channel.isEmpty() || messages.alreadyQueued(key)) {
                 continue;
             }
-            String currency = inv.getCurrency() == null || inv.getCurrency().isBlank() ? "MAD" : inv.getCurrency();
-            messages.enqueue(OutgoingMessage.builder()
-                    .practiceId(practiceId)
-                    .channel(channel.get())
-                    .purpose(MessagePurpose.INVOICE_DUE_REMINDER)
-                    .patientId(p.id())
-                    .language(p.preferredLanguage())
-                    .variables(Map.of(
-                            "invoiceNumber", inv.getInvoiceNumber() == null ? "" : inv.getInvoiceNumber(),
-                            "date", DAY.format(inv.getDueDate()),
-                            "amount", Cells.money(remaining),
-                            "currency", currency))
-                    .relatedType("INVOICE")
-                    .relatedId(inv.getId())
-                    .dedupeKey(key)
-                    .build());
+            enqueueInvoiceReminder(practiceId, inv, remaining, p, channel.get(), key, null);
             queued++;
         }
         return queued;
+    }
+
+    private Optional<OutboxMessage> enqueueInvoiceReminder(UUID practiceId, Invoice inv, BigDecimal remaining, PatientSummary p,
+                                                 MessageChannel channel, String key, UUID actorId) {
+        String currency = inv.getCurrency() == null || inv.getCurrency().isBlank() ? "MAD" : inv.getCurrency();
+        return messages.enqueue(OutgoingMessage.builder()
+                .practiceId(practiceId)
+                .channel(channel)
+                .purpose(MessagePurpose.INVOICE_DUE_REMINDER)
+                .patientId(p.id())
+                .language(p.preferredLanguage())
+                .variables(Map.of(
+                        "invoiceNumber", inv.getInvoiceNumber() == null ? "" : inv.getInvoiceNumber(),
+                        "date", DAY.format(inv.getDueDate() == null ? inv.getIssueDate() : inv.getDueDate()),
+                        "amount", Cells.money(remaining),
+                        "currency", currency))
+                .relatedType("INVOICE")
+                .relatedId(inv.getId())
+                .dedupeKey(key)
+                .createdBy(actorId)
+                .build());
+    }
+
+    // ── Asked for by someone, for one visit or one invoice ──
+
+    /** @param channel WHATSAPP or EMAIL: whichever the patient agreed to */
+    public record ReminderQueued(UUID messageId, String patientName, String channel, String recipient) {
+    }
+
+    /** Refuses, saying why, where the nightly run would skip: someone is waiting to know. At most once a day per visit. */
+    @Transactional
+    public ReminderQueued remindAppointment(UUID practiceId, UUID actorId, UUID appointmentId) {
+        Appointment a = appointments.findById(appointmentId).filter(x -> practiceId.equals(x.getPracticeId()))
+                .orElseThrow(() -> new NotFoundException("Appointment not found"));
+        if (!List.of(AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED).contains(a.getStatus())
+                || a.getDateTime().isBefore(OffsetDateTime.now())) {
+            throw new ConflictException("Only an appointment still to come can be reminded: nothing was sent");
+        }
+        PatientSummary p = patientLookup.findSummary(a.getPatientId()).orElseThrow(() -> new NotFoundException("Patient not found"));
+        String key = askedToday(practiceId, "reminder-asked:" + a.getId());
+        return queued(p, enqueueAppointmentReminder(practiceId, practiceZone.of(practiceId), a, p, reachable(p), key, actorId));
+    }
+
+    /** The same for what is left to pay on one invoice, due or not. */
+    @Transactional
+    public ReminderQueued remindInvoice(UUID practiceId, UUID actorId, UUID invoiceId) {
+        Invoice inv = invoices.findById(invoiceId).filter(x -> practiceId.equals(x.getPracticeId()))
+                .orElseThrow(() -> new NotFoundException("Invoice not found"));
+        BigDecimal paid = inv.getPayments().stream().map(Payment::getAmount).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remaining = (inv.getTotal() == null ? BigDecimal.ZERO : inv.getTotal()).subtract(paid);
+        if (!List.of(InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID).contains(inv.getStatus()) || remaining.signum() <= 0) {
+            throw new ConflictException("Nothing is left to pay on this invoice, or it is not issued: nothing was sent");
+        }
+        PatientSummary p = patientLookup.findSummary(inv.getPatientId()).orElseThrow(() -> new NotFoundException("Patient not found"));
+        String key = askedToday(practiceId, "invoice-asked:" + inv.getId());
+        return queued(p, enqueueInvoiceReminder(practiceId, inv, remaining, p, reachable(p), key, actorId));
+    }
+
+    private String askedToday(UUID practiceId, String what) {
+        String key = what + ":" + LocalDate.now(practiceZone.of(practiceId));
+        if (messages.alreadyQueued(key)) {
+            throw alreadySent();
+        }
+        return key;
+    }
+
+    private static ConflictException alreadySent() {
+        return new ConflictException("This reminder was already sent today: it was not sent again");
+    }
+
+    private MessageChannel reachable(PatientSummary p) {
+        return channelPicker.pick(p).orElseThrow(() -> new ConflictException(p.fullName()
+                + " has no phone or email on file, or has not agreed to receive messages: nothing was sent"));
+    }
+
+    private static ReminderQueued queued(PatientSummary p, Optional<OutboxMessage> queued) {
+        OutboxMessage m = queued.orElseThrow(ReminderService::alreadySent);
+        return new ReminderQueued(m.getId(), p.fullName(), m.getChannel().name(), m.getRecipient());
     }
 
     /** "Come and see us": one per patient per month, to the patients staff chose from a recall list. */

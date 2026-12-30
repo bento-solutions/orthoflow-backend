@@ -1,13 +1,17 @@
 package com.orthoflow.quote.presentation;
 
 import com.orthoflow.billing.application.dto.InvoiceResponse;
+import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.security.CurrentUserProvider;
 import com.orthoflow.export.application.dto.ExportFormat;
 import com.orthoflow.export.application.service.ExportService;
 import com.orthoflow.messaging.application.service.DocumentWhatsAppService;
+import com.orthoflow.messaging.application.service.PatientWhatsAppService;
+import com.orthoflow.messaging.application.service.PatientWhatsAppService.PatientMessageQueued;
 import com.orthoflow.quote.application.QuotePdfService;
 import com.orthoflow.quote.application.QuoteService;
 import com.orthoflow.quote.application.dto.QuoteDtos.*;
+import com.orthoflow.quote.domain.model.QuoteStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,6 +32,7 @@ public class QuoteController {
     private final ExportService exports;
     private final CurrentUserProvider currentUser;
     private final DocumentWhatsAppService documentWhatsApp;
+    private final PatientWhatsAppService whatsApp;
 
     @GetMapping
     public List<View> list(@RequestParam(required = false) UUID patientId) {
@@ -87,6 +92,24 @@ public class QuoteController {
     @PostMapping("/{id}/issue")
     public View issue(@PathVariable UUID id) {
         return service.issue(currentUser.requirePracticeId(), id);
+    }
+
+    /** Sends the devis to its patient on WhatsApp; a draft becomes "Remis". {@code lang}: the patient's own when left out. */
+    @PostMapping("/{id}/send-whatsapp")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public PatientMessageQueued sendWhatsApp(@PathVariable UUID id, @RequestParam(required = false) String lang) {
+        UUID practiceId = currentUser.requirePracticeId();
+        View quote = service.get(practiceId, id);
+        if (quote.status() == QuoteStatus.CANCELLED) {
+            throw new ConflictException("Un devis annulé ne peut pas être envoyé.");
+        }
+        String language = lang != null ? lang : whatsApp.requireReachable(quote.patientId()).preferredLanguage();
+        var rendered = pdf.render(id, language);
+        String name = rendered.number() == null ? "Devis" : rendered.number();
+        PatientMessageQueued sent = whatsApp.sendDocument(practiceId, quote.patientId(), DocumentWhatsAppService.DocumentKind.DEVIS, name,
+                rendered.bytes(), "devis-" + name + ".pdf", language, currentUser.requireUserId());
+        service.issue(practiceId, id);
+        return sent;
     }
 
     @PostMapping("/{id}/accept")

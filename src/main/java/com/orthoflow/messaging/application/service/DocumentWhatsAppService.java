@@ -4,6 +4,7 @@ import com.orthoflow.common.tenancy.PracticeZone;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.domain.model.MessageChannel;
 import com.orthoflow.messaging.domain.model.MessagePurpose;
+import com.orthoflow.messaging.domain.model.OutboxMessage;
 import com.orthoflow.patient.application.port.PatientLookup;
 import com.orthoflow.patient.application.port.PatientSummary;
 import com.orthoflow.publicapi.application.service.PublicLinkService;
@@ -23,6 +24,7 @@ import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -99,11 +101,24 @@ public class DocumentWhatsAppService {
         issueAndEnqueue(practiceId, patientId, kind, documentName, fileId, lang, dedupeKey, actorId);
     }
 
-    private void issueAndEnqueue(UUID practiceId, UUID patientId, DocumentKind kind, String documentName,
+    /**
+     * Sent because someone asked for it: again if they ask again, even when printing already sent it
+     * today. The caller has checked that the patient can be reached ({@link PatientWhatsAppService}).
+     */
+    @Transactional
+    OutboxMessage sendNow(UUID practiceId, PatientSummary patient, DocumentKind kind, String documentName,
+                          byte[] pdfBytes, String fileName, String requestedLang, UUID actorId) {
+        StoredFile stored = fileService.storeGenerated(
+                practiceId, FileOwnerType.PATIENT_DOCUMENT, patient.id(), fileName, "application/pdf", pdfBytes, actorId);
+        return issueAndEnqueue(practiceId, patient.id(), kind, documentName, stored.getId(),
+                resolveLanguage(requestedLang, patient.preferredLanguage()), null, actorId).orElseThrow();
+    }
+
+    private Optional<OutboxMessage> issueAndEnqueue(UUID practiceId, UUID patientId, DocumentKind kind, String documentName,
                                  UUID fileId, String lang, String dedupeKey, UUID actorId) {
         var issued = publicLinks.issue(practiceId, PublicLinkPurpose.DOCUMENT, "STORED_FILE", fileId, DOCUMENT_LINK_TTL, null, actorId);
         String link = frontendUrl + "/public/document/" + issued.token();
-        messages.enqueue(OutgoingMessage.builder()
+        return messages.enqueue(OutgoingMessage.builder()
                 .practiceId(practiceId)
                 .channel(MessageChannel.WHATSAPP)
                 .purpose(MessagePurpose.PATIENT_DOCUMENT)

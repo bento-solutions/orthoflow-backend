@@ -66,6 +66,8 @@ public class AssistantService {
 
     static final Duration PROPOSAL_TTL = Duration.ofMinutes(15);
     static final int MAX_REQUEST_CHARS = 8_000;
+    /** More messages to patients than this in one hands-free request are confirmed, whatever the clinic allows. */
+    static final int MAX_MESSAGES_ALONE = 2;
     /** How long the browser has to carry out a screen step. */
     private static final Duration SCREEN_WAIT = Duration.ofSeconds(40);
     /** The request's thread is still writing headers when the work starts. */
@@ -106,9 +108,10 @@ public class AssistantService {
         }
     }
 
+    /** @param handsFree spoken, and answered aloud: what the clinic allows runs without a confirmation ({@link Autonomy}) */
     @Schema(name = "AssistantAsk")
     public record Ask(String text, String lang, AssistantPrompts.Context context, UUID conversationId,
-                      List<AssistantPrompts.Page> pages, String screen, List<String> fileIds) {
+                      List<AssistantPrompts.Page> pages, String screen, List<String> fileIds, Boolean handsFree) {
     }
 
     // ── Access ──
@@ -159,6 +162,7 @@ public class AssistantService {
             }
             // Asking something else drops a change that was waiting: it is never run later by surprise.
             c.drop();
+            c.handsFree = Boolean.TRUE.equals(request.handsFree());
             String attachments = "";
             if (attached) {
                 send(emitter, "progress", Map.of("tool", ToolCatalogue.FILES_READ));
@@ -167,12 +171,20 @@ public class AssistantService {
             trim(c);
             List<AssistantPrompts.Page> pages = c.pagesSent ? List.of() : AssistantPrompts.pages(request.pages());
             String prompt = (c.proposalDropped ? AssistantPrompts.NOT_CONFIRMED : "")
+                    + (c.handsFree ? AssistantPrompts.HANDS_FREE : "")
                     + AssistantPrompts.request(said.isEmpty() ? AssistantPrompts.texts(c.lang).filesOnly() : said,
                     ZonedDateTime.now(zone(caller)), caller.role(), request.context(), pages, request.screen()) + attachments;
             c.proposalDropped = false;
             Turn turn = turn(caller, c, prompt, "ask", emitter);
             if (!pages.isEmpty()) c.pagesSent = true;
-            reply(caller, emitter, c, turn, List.of());
+            if (c.handsFree && runsAlone(caller, turn.queued())) {
+                c.requireRunning();
+                Proposal allowed = new Proposal(UUID.randomUUID().toString(), "", List.copyOf(turn.queued()), Instant.now());
+                Applied applied = apply(caller, c, allowed, emitter);
+                reply(caller, emitter, c, told(caller, c, applied, AssistantPrompts.RAN_ALONE, emitter), applied.results(), allowed);
+                return Map.of("changed", applied.changed());
+            }
+            reply(caller, emitter, c, turn, List.of(), null);
             return Map.of("changed", List.of());
         });
     }
@@ -192,20 +204,31 @@ public class AssistantService {
             }
             c.proposal = null;
             Applied applied = apply(caller, c, proposal, emitter);
-            AssistantPrompts.Texts texts = AssistantPrompts.texts(c.lang);
-            Turn turn;
-            try {
-                turn = turn(caller, c, AssistantPrompts.confirmed(applied.told(), applied.allDone()), "confirm", emitter);
-            } catch (AssistantException e) {
-                // The changes are made whatever happens to the summary: the person is told so, not shown an error.
-                log.warn("Assistant could not summarize a confirmed change: {}", e.getMessage());
-                turn = new Turn(applied.allDone() ? texts.done() : texts.notAllDone(), List.of());
-                repair(c);
-                c.messages.add(message("assistant", turn.text()));
-            }
-            reply(caller, emitter, c, turn, applied.results());
+            reply(caller, emitter, c, told(caller, c, applied, AssistantPrompts.CONFIRMED, emitter), applied.results(), null);
             return Map.of("changed", applied.changed());
         });
+    }
+
+    /** Whether the clinic lets a hands-free request make all of these changes without asking. One that needs asking holds them all. */
+    private boolean runsAlone(Caller caller, List<Call> queued) {
+        if (queued.isEmpty()) return false;
+        Autonomy allowed = store.settings(caller.practiceId()).autonomy();
+        return queued.stream().allMatch(call -> tools.runsAlone(call.tool(), call.arguments(), allowed))
+                && queued.stream().filter(call -> tools.reachesPatient(call.tool())).count() <= MAX_MESSAGES_ALONE;
+    }
+
+    /** What the model says once changes ran. They are made whatever happens to it: the person is told so, not shown an error. */
+    private Turn told(Caller caller, Conversation c, Applied applied, String how, SseEmitter emitter) {
+        try {
+            return turn(caller, c, AssistantPrompts.ran(how, applied.told(), applied.allDone()), "confirm", emitter);
+        } catch (AssistantException e) {
+            log.warn("Assistant could not summarize a change: {}", e.getMessage());
+            AssistantPrompts.Texts texts = AssistantPrompts.texts(c.lang);
+            Turn turn = new Turn(applied.allDone() ? texts.done() : texts.notAllDone(), List.of());
+            repair(c);
+            c.messages.add(message("assistant", turn.text()));
+            return turn;
+        }
     }
 
     /** Drops what waits for confirmation and stops a running request at once, or after the change being written. */
@@ -239,7 +262,8 @@ public class AssistantService {
 
     // ── Replies ──
 
-    private void reply(Caller caller, SseEmitter emitter, Conversation c, Turn turn, List<Map<String, Object>> results) {
+    /** @param ran changes made without a confirmation: shown with their values, like those that wait for one */
+    private void reply(Caller caller, SseEmitter emitter, Conversation c, Turn turn, List<Map<String, Object>> results, Proposal ran) {
         String text = MARKDOWN.matcher(turn.text()).replaceAll("").replaceAll("\n{3,}", "\n\n").trim();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("conversationId", c.id);
@@ -250,6 +274,7 @@ public class AssistantService {
         }
         out.put("text", text);
         if (!results.isEmpty()) out.put("results", results);
+        if (ran != null) out.put("ran", view(caller, c, ran));
         send(emitter, "reply", out);
     }
 

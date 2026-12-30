@@ -2,6 +2,7 @@ package com.orthoflow.assistant.infrastructure;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.orthoflow.assistant.application.AssistantProperties;
+import com.orthoflow.assistant.application.Autonomy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,7 @@ public class AssistantStore {
         this.props = props;
     }
 
-    public record Settings(boolean enabled, BigDecimal monthlyBudgetUsd, Set<UUID> userIds) {
+    public record Settings(boolean enabled, BigDecimal monthlyBudgetUsd, Set<UUID> userIds, Autonomy autonomy) {
     }
 
     public record Usage(UUID userId, String kind, String model, int inputTokens, int cachedInputTokens,
@@ -46,20 +47,21 @@ public class AssistantStore {
     public Settings settings(UUID practiceId) {
         Set<UUID> users = new HashSet<>(jdbc.queryForList(
                 "SELECT user_id FROM assistant_users WHERE practice_id = ?", UUID.class, practiceId));
-        List<Settings> rows = jdbc.query("SELECT enabled, monthly_budget_usd FROM assistant_settings WHERE practice_id = ?",
-                (rs, i) -> new Settings(rs.getBoolean(1), rs.getBigDecimal(2), users), practiceId);
-        return rows.isEmpty() ? new Settings(false, props.getDefaultMonthlyBudgetUsd(), users) : rows.get(0);
+        List<Settings> rows = jdbc.query("SELECT enabled, monthly_budget_usd, hands_free_autonomy FROM assistant_settings WHERE practice_id = ?",
+                (rs, i) -> new Settings(rs.getBoolean(1), rs.getBigDecimal(2), users, Autonomy.valueOf(rs.getString(3))), practiceId);
+        return rows.isEmpty() ? new Settings(false, props.getDefaultMonthlyBudgetUsd(), users, Autonomy.STANDARD) : rows.get(0);
     }
 
     /** People of another clinic in {@code userIds} are ignored. */
     @Transactional
     public void save(UUID practiceId, Settings settings, UUID by) {
         jdbc.update("""
-                INSERT INTO assistant_settings (practice_id, enabled, monthly_budget_usd, updated_at, updated_by)
-                VALUES (?, ?, ?, NOW(), ?)
+                INSERT INTO assistant_settings (practice_id, enabled, monthly_budget_usd, hands_free_autonomy, updated_at, updated_by)
+                VALUES (?, ?, ?, ?, NOW(), ?)
                 ON CONFLICT (practice_id) DO UPDATE SET enabled = EXCLUDED.enabled,
-                    monthly_budget_usd = EXCLUDED.monthly_budget_usd, updated_at = NOW(), updated_by = EXCLUDED.updated_by
-                """, practiceId, settings.enabled(), settings.monthlyBudgetUsd(), by);
+                    monthly_budget_usd = EXCLUDED.monthly_budget_usd,
+                    hands_free_autonomy = EXCLUDED.hands_free_autonomy, updated_at = NOW(), updated_by = EXCLUDED.updated_by
+                """, practiceId, settings.enabled(), settings.monthlyBudgetUsd(), settings.autonomy().name(), by);
         jdbc.update("DELETE FROM assistant_users WHERE practice_id = ?", practiceId);
         for (UUID user : settings.userIds()) {
             jdbc.update("INSERT INTO assistant_users (practice_id, user_id) SELECT practice_id, id FROM users WHERE id = ? AND practice_id = ?",

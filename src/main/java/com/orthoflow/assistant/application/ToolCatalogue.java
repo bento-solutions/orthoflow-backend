@@ -10,6 +10,10 @@ import static com.orthoflow.assistant.application.ToolSpec.update;
  * What the assistant can do. Left out on purpose, and to stay out: deleting or cancelling records,
  * issuing invoices and tax documents, voiding receipts, writing prescriptions, recording findings on
  * the chart, permissions and settings. Those stay with a person on their own screen.
+ *
+ * <p>A hands-free request may run some changes without asking ({@link Autonomy}). A tool says so here;
+ * one that says nothing always asks. Money received, patient records, messages in free words and
+ * messages to several patients always ask.
  */
 final class ToolCatalogue {
 
@@ -81,6 +85,8 @@ final class ToolCatalogue {
             read("insurance_forms_list", "/insurance-forms", "Insurance care forms and where they stand."),
             read("messages_inbox", "/messaging/inbox", "Messages patients sent to the clinic's number."),
             read("messages_sent", "/messaging/logs", "Messages the clinic sent (reminders, confirmations) and whether they arrived."),
+            read("patient_consent", "/patients/{patientId}/consent", "Whether a patient agreed to receive WhatsApp messages or emails. Absent means they were never asked."),
+            read("whatsapp_status", "/messaging/whatsapp/status", "Whether the clinic's WhatsApp is connected, and replies waiting."),
             read("staff_people", "/staff-messages/recipients", "Colleagues the person can write to or assign a task to, with their ids."),
             read("staff_threads", "/staff-messages/threads", "The person's internal message threads."),
             read("staff_thread_get", "/staff-messages/threads/{id}", "One internal message thread."),
@@ -112,32 +118,45 @@ final class ToolCatalogue {
             create("appointments_create", "/appointments", "Book an appointment. Check the slot with appointments_list first.")
                     .require("patientId", "dateTime", "appointmentTypeId").hide("type", "status", "applianceStep")
                     .hint("dateTime", "Start, in the clinic's time zone with its offset").hint("durationMinutes", "Left out: the type's usual duration")
-                    .hint("ignoreBlocks", "true only when the person was told the slot falls on an absence or event and wants it anyway"),
+                    .hint("ignoreBlocks", "true only when the person was told the slot falls on an absence or event and wants it anyway").alone(),
             update("appointments_update", "/appointments/{id}", "Move or change an appointment, or its status (CONFIRMED, CANCELLED, NO_SHOW…). Give only what changes.")
                     .hide("type", "applianceStep", "patientId")
                     .hint("ignoreBlocks", "true only when the person was told the slot falls on an absence or event and wants it anyway"),
             create("waiting_list_add", "/scheduling/waiting-list", "Put a patient on the waiting list for an earlier slot.")
-                    .hint("preferredWeekdays", "1 (Monday) to 7, separated by commas"),
-            create("front_desk_check_in", "/front-desk/{appointmentId}/check-in", "Mark a patient as arrived for today's appointment."),
+                    .hint("preferredWeekdays", "1 (Monday) to 7, separated by commas").alone(),
+            create("front_desk_check_in", "/front-desk/{appointmentId}/check-in", "Mark a patient as arrived for today's appointment.").alone(),
             create("absence_create", "/scheduling/absences", "Record a practitioner's absence."),
-            create("calendar_event_create", "/scheduling/events", "Add an event to the clinic's calendar.").hide("color"),
-            create("tasks_create", "/tasks", "Create a task, for the person, a colleague or a role."),
-            create("tasks_done", "/tasks/{id}/done", "Mark a task as done."),
-            create("quotes_create", "/quotes", "Prepare a draft quote (devis) for a patient. Take prices from treatments_catalogue.").hide("consultationId", "regionCode"),
-            update("quotes_update", "/quotes/{id}", "Change a draft quote. Give only what changes; lines are replaced as a whole.").hide("consultationId", "regionCode").merge(),
+            create("calendar_event_create", "/scheduling/events", "Add an event to the clinic's calendar.").hide("color").alone(),
+            create("tasks_create", "/tasks", "Create a task, for the person, a colleague or a role.").alone(),
+            create("tasks_done", "/tasks/{id}/done", "Mark a task as done.").alone(),
+            create("quotes_create", "/quotes", "Prepare a draft quote (devis) for a patient. Take prices from treatments_catalogue.").hide("consultationId", "regionCode").alone(),
+            update("quotes_update", "/quotes/{id}", "Change a draft quote. Give only what changes; lines are replaced as a whole.").hide("consultationId", "regionCode").merge().alone(),
             create("invoices_create", "/invoices", "Prepare a draft invoice. It is issued by a person on the invoice's page.")
                     .fix("currency", "MAD").fix("regionCode", "MA").hide("practiceId", "treatmentPlanId")
-                    .hint("actCode", "The treatment's code from treatments_catalogue").hint("discountPct", "0 when there is none"),
+                    .hint("actCode", "The treatment's code from treatments_catalogue").hint("discountPct", "0 when there is none").alone(),
             create("receipts_record", "/patients/{patientId}/receipts", "Record a payment the clinic received from a patient. It writes the receipt; it does not charge anyone.")
                     .hint("autoAllocate", "true to settle the oldest unpaid invoices first").hint("allocations", "Which invoices it pays, when the person said so"),
             create("expenses_create", "/finance/expenses", "Record an expense. Take the category from expense_categories."),
             create("expense_receipt_attach", "/finance/expenses/{id}/receipt", "Keep an attached file as an expense's receipt."),
-            create("lab_orders_create", "/lab-orders", "Create a lab order.").hide("fittingAppointmentId"),
+            create("lab_orders_create", "/lab-orders", "Create a lab order.").hide("fittingAppointmentId").alone(),
             create("lab_orders_status", "/lab-orders/{id}/status", "Move a lab order to its next status."),
             create("stock_adjust", "/stock/items/{id}/adjustment", "Correct an item's stock by a quantity.")
                     .hint("quantity", "What to add; negative to take out").hint("notes", "Why"),
-            create("staff_message_send", "/staff-messages/threads", "Write to colleagues inside Vocaldent."),
-            create("staff_message_reply", "/staff-messages/threads/{id}/messages", "Reply in an internal thread."),
+            create("staff_message_send", "/staff-messages/threads", "Write to colleagues inside Vocaldent.").alone(),
+            create("staff_message_reply", "/staff-messages/threads/{id}/messages", "Reply in an internal thread.").alone(),
+
+            // ── WhatsApp to a patient: from the clinic's number, to the number on the patient's file ──
+            create("quote_send_whatsapp", "/quotes/{id}/send-whatsapp", "Send a quote (devis) to its patient on WhatsApp, as a link to the PDF. A draft counts as handed over from then on.")
+                    .choose("lang", "fr", "en", "ar").hint("lang", "Left out: the patient's own language").aloneWhenFull(),
+            create("invoice_send_whatsapp", "/invoices/{id}/send-whatsapp", "Send an issued invoice (facture) to its patient on WhatsApp, as a link to the PDF. A draft must be issued by a person first.")
+                    .choose("lang", "fr", "en", "ar").hint("lang", "Left out: the patient's own language").aloneWhenFull(),
+            create("appointment_remind", "/appointments/{id}/remind", "Remind a patient of an appointment still to come, now. The clinic also reminds everyone automatically before their visit.")
+                    .aloneWhenFull(),
+            create("invoice_remind", "/invoices/{id}/remind", "Remind a patient of what is left to pay on an invoice, now.").aloneWhenFull(),
+            create("patient_message_send", "/patients/{patientId}/messages", "Write to a patient on WhatsApp in your own words, for what no other tool sends. Repeat the exact text in your reply.")
+                    .hint("text", "The whole message, in the patient's language, signed with the clinic's name; no diagnosis or treatment advice"),
+            update("patient_consent_set", "/patients/{patientId}/consent", "Record that a patient agreed to receive messages, or no longer does. Only when the person says the patient said so.")
+                    .choose("channel", "WHATSAPP", "EMAIL").hint("optedIn", "true: the patient agreed").require("optedIn"),
             create("recall_reminders_send", "/recalls/send-reminders", "Send the clinic's recall message to patients, by their ids. It reaches the patients.")
     );
 }

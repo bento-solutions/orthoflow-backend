@@ -6,6 +6,10 @@ import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
@@ -95,6 +99,11 @@ public class SecurityConfig {
         return http.build();
     }
 
+    private static AuthorizationManager<RequestAuthorizationContext> both(Permission one, Permission other) {
+        return AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority(one.name()),
+                AuthorityAuthorizationManager.hasAuthority(other.name()));
+    }
+
     private static void policy(
             AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry rules) {
         rules
@@ -154,6 +163,15 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/patients/*/treatments/**").hasAnyRole(EVERYONE)
             // Recording what was done to a patient is a clinical act.
             .requestMatchers("/patients/*/treatments/**").hasAnyRole(CLINICAL)
+
+            // ── Messages to one patient, asked for by someone ───────────────
+            // Before the rules of each area: sending takes the messaging permission,
+            // and the right to read what is sent.
+            .requestMatchers(HttpMethod.POST, "/patients/*/messages").hasAuthority(Permission.MESSAGING_SEND.name())
+            .requestMatchers(HttpMethod.POST, "/appointments/*/remind")
+                    .access(both(Permission.MESSAGING_SEND, Permission.AGENDA_VIEW))
+            .requestMatchers(HttpMethod.POST, "/quotes/*/send-whatsapp", "/invoices/*/send-whatsapp", "/invoices/*/remind")
+                    .access(both(Permission.MESSAGING_SEND, Permission.BILLING_READ))
 
             // ── Patients ────────────────────────────────────────────────────
             // Erasure is irreversible and is a compliance decision.

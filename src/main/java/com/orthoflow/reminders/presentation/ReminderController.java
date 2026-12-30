@@ -33,6 +33,18 @@ public class ReminderController {
         return settings.put(currentUser.requirePracticeId(), request);
     }
 
+    /** Reminds one patient of one appointment, now. */
+    @PostMapping("/appointments/{id}/remind")
+    public ReminderService.ReminderQueued remindAppointment(@PathVariable UUID id) {
+        return reminders.remindAppointment(currentUser.requirePracticeId(), currentUser.requireUserId(), id);
+    }
+
+    /** Reminds one patient of what is left to pay on one invoice, now. */
+    @PostMapping("/invoices/{id}/remind")
+    public ReminderService.ReminderQueued remindInvoice(@PathVariable UUID id) {
+        return reminders.remindInvoice(currentUser.requirePracticeId(), currentUser.requireUserId(), id);
+    }
+
     /** "Send a reminder" on a recall list: queues one notice per patient who agreed to be contacted. */
     @PostMapping("/recalls/send-reminders")
     public Map<String, Integer> sendRecall(@Valid @RequestBody Recipients request) {

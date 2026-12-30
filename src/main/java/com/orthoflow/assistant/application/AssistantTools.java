@@ -113,6 +113,18 @@ public class AssistantTools implements SmartInitializingSingleton {
         return tools.containsKey(name) && tools.get(name).spec.write;
     }
 
+    /** Whether a hands-free request may make this change without asking, in a clinic that allows {@code allowed}. */
+    boolean runsAlone(String name, JsonNode arguments, Autonomy allowed) {
+        Autonomy needed = tools.get(name).spec.alone;
+        // Booking over an absence is the person's call, however much the clinic allows.
+        return needed != null && allowed.compareTo(needed) >= 0 && !arguments.path("ignoreBlocks").asBoolean(false);
+    }
+
+    /** Whether this change sends something to a patient. */
+    boolean reachesPatient(String name) {
+        return tools.get(name).spec.alone == Autonomy.FULL;
+    }
+
     /** Every tool, always in the same order, so the model's cache of them stays warm. */
     ArrayNode definitions() {
         ArrayNode out = json.createArrayNode();

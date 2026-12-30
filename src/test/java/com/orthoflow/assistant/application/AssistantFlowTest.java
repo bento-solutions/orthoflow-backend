@@ -109,6 +109,8 @@ class AssistantFlowTest extends SpringDbTest {
     private JwtService jwt;
     @Autowired
     private ObjectMapper json;
+    @Autowired
+    private com.orthoflow.messaging.infrastructure.MessagingProperties messaging;
     @LocalServerPort
     private int port;
 
@@ -396,6 +398,196 @@ class AssistantFlowTest extends SpringDbTest {
         assertThat(post(assistant, "ASSISTANT", "/assistant/confirm", Map.of("conversationId", reply.path("conversationId").asText(),
                 "proposalId", reply.at("/proposal/id").asText())).statusCode()).isEqualTo(409);
         assertThat(patients()).isEqualTo(1);
+    }
+
+    // ── Hands-free ──
+
+    /** What a spoken request sends. */
+    private List<Event> speak(String text) throws Exception {
+        return stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", text, "lang", "fr", "handsFree", true));
+    }
+
+    private void allows(Autonomy autonomy) {
+        jdbc.update("UPDATE assistant_settings SET hands_free_autonomy = ? WHERE practice_id = ?", autonomy.name(), practice);
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE practice_id = ?", Integer.class, practice);
+    }
+
+    /** WhatsApp set up, towards an address where nothing listens; the job that sends does not run in tests. */
+    private void withWhatsApp(ThrowingRunnable test) throws Exception {
+        var whatsApp = messaging.getWhatsapp();
+        boolean enabled = whatsApp.isEnabled();
+        String key = whatsApp.getApiKey();
+        String url = whatsApp.getBaseUrl();
+        whatsApp.setEnabled(true);
+        whatsApp.setApiKey("test");
+        whatsApp.setBaseUrl("http://127.0.0.1:1");
+        try {
+            test.run();
+        } finally {
+            whatsApp.setEnabled(enabled);
+            whatsApp.setApiKey(key);
+            whatsApp.setBaseUrl(url);
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    private void agreesToWhatsApp() {
+        jdbc.update("INSERT INTO patient_channel_consent (patient_id, channel, opted_in) VALUES (?, 'WHATSAPP', true)", patient);
+    }
+
+    private String quote() throws Exception {
+        HttpResponse<String> made = post(doctor, "DOCTOR", "/quotes", Map.of("patientId", patient,
+                "lines", List.of(Map.of("label", "Détartrage", "unitPrice", 300))));
+        assertThat(made.statusCode()).as(made.body()).isLessThan(300);
+        return json.readTree(made.body()).path("id").asText();
+    }
+
+    @Test
+    void spokenWorkInsideTheClinicIsDoneAtOnceAndTold() throws Exception {
+        calls("tasks_create", Map.of("title", "Rappeler Salma", "patientId", patient));
+        says("Je crée la tâche.");
+        says("C'est noté.");
+        List<Event> events = speak("rappelle-moi de rappeler Salma");
+
+        JsonNode reply = the(events, "reply");
+        assertThat(count("tasks")).isEqualTo(1);
+        assertThat(reply.path("text").asText()).isEqualTo("C'est noté.");
+        assertThat(reply.has("proposal")).isFalse();
+        assertThat(reply.at("/results/0/ok").asBoolean()).isTrue();
+        assertThat(reply.at("/ran/steps/0/names/" + patient).asText()).as("shown with the patient's name").isEqualTo("Salma Bennani");
+        assertThat(the(events, "done").path("changed").toString()).isEqualTo("[\"tasks_create\"]");
+        assertThat(model.seen.get(0).toString()).contains("[Hands-free]");
+        assertThat(model.lastSeen()).contains("at once").doesNotContain("The person confirmed");
+        assertThat(post(doctor, "DOCTOR", "/assistant/confirm", Map.of("conversationId", reply.path("conversationId").asText(),
+                "proposalId", reply.at("/ran/id").asText())).statusCode()).as("what ran cannot be run again").isEqualTo(409);
+    }
+
+    @Test
+    void theSameRequestTypedInTheChatStillWaits() throws Exception {
+        calls("tasks_create", Map.of("title", "Rappeler Salma"));
+        says("Je crée la tâche.");
+        JsonNode reply = the(stream(doctor, "DOCTOR", "/assistant/ask", Map.of("text", "crée une tâche")), "reply");
+        assertThat(reply.has("proposal")).isTrue();
+        assertThat(count("tasks")).isZero();
+        assertThat(model.seen.get(0).toString()).doesNotContain("[Hands-free]\\n");
+    }
+
+    @Test
+    void oneChangeThatNeedsAYesHoldsTheOthersWithIt() throws Exception {
+        allows(Autonomy.FULL);
+        calls("tasks_create", Map.of("title", "Rappeler Salma"));
+        calls("patients_update", Map.of("id", patient, "phone", "0699999999"));
+        says("Je confirme ?");
+        JsonNode reply = the(speak("change son numéro et crée une tâche"), "reply");
+        assertThat(reply.at("/proposal/steps").size()).isEqualTo(2);
+        assertThat(count("tasks")).isZero();
+        assertThat(jdbc.queryForObject("SELECT phone FROM patients WHERE id = ?", String.class, patient)).isEqualTo("0611223344");
+    }
+
+    @Test
+    void aClinicThatWantsToBeAskedIsAlwaysAsked() throws Exception {
+        allows(Autonomy.ASK);
+        calls("tasks_create", Map.of("title", "x"));
+        says("Je confirme ?");
+        assertThat(the(speak("une tâche"), "reply").has("proposal")).isTrue();
+        assertThat(count("tasks")).isZero();
+    }
+
+    @Test
+    void whatTheFollowUpAsksForWaitsForAYes() throws Exception {
+        calls("tasks_create", Map.of("title", "x"));
+        says("Je crée.");
+        calls("tasks_create", Map.of("title", "y"));
+        says("Et une autre ?");
+        JsonNode reply = the(speak("une tâche"), "reply");
+        assertThat(count("tasks")).isEqualTo(1);
+        assertThat(reply.at("/results").size()).isEqualTo(1);
+        assertThat(reply.at("/proposal/steps/0/arguments/title").asText()).isEqualTo("y");
+    }
+
+    @Test
+    void aQuoteGoesToThePatientsWhatsAppAtOnceOnlyWhereTheClinicAllowsIt() throws Exception {
+        withWhatsApp(() -> {
+            agreesToWhatsApp();
+            String quote = quote();
+            calls("quote_send_whatsapp", Map.of("id", quote));
+            says("Je l'envoie ?");
+            assertThat(the(speak("envoie le devis à Salma"), "reply").has("proposal")).isTrue();
+            assertThat(count("message_outbox")).isZero();
+
+            allows(Autonomy.FULL);
+            calls("quote_send_whatsapp", Map.of("id", quote));
+            says("J'envoie.");
+            says("Le devis part à Salma Bennani.");
+            JsonNode reply = the(speak("envoie le devis à Salma"), "reply");
+            assertThat(reply.at("/results/0/ok").asBoolean()).as(reply.toString()).isTrue();
+            assertThat(jdbc.queryForMap("SELECT channel, purpose, patient_id, created_by FROM message_outbox WHERE practice_id = ?", practice))
+                    .containsEntry("channel", "WHATSAPP").containsEntry("purpose", "PATIENT_DOCUMENT")
+                    .containsEntry("patient_id", patient).containsEntry("created_by", doctor);
+            assertThat(jdbc.queryForObject("SELECT status FROM quotes WHERE id = ?::uuid", String.class, quote)).isEqualTo("SENT");
+        });
+    }
+
+    @Test
+    void severalPatientsAreNeverWrittenToWithoutAYes() throws Exception {
+        allows(Autonomy.FULL);
+        for (int i = 0; i <= AssistantService.MAX_MESSAGES_ALONE; i++) calls("appointment_remind", Map.of("id", UUID.randomUUID()));
+        says("Je les rappelle tous ?");
+        assertThat(the(speak("rappelle tout le monde"), "reply").at("/proposal/steps").size()).isEqualTo(AssistantService.MAX_MESSAGES_ALONE + 1);
+    }
+
+    @Test
+    void nothingIsSentToAPatientWhoDidNotAgreeAndTheReasonIsTold() throws Exception {
+        withWhatsApp(() -> {
+            allows(Autonomy.FULL);
+            String quote = quote();
+            calls("quote_send_whatsapp", Map.of("id", quote));
+            says("J'envoie.");
+            says("Salma n'a pas donné son accord.");
+            JsonNode reply = the(speak("envoie le devis"), "reply");
+            assertThat(reply.at("/results/0/ok").asBoolean()).isFalse();
+            assertThat(model.lastSeen()).contains("has not agreed");
+            assertThat(count("message_outbox")).isZero();
+            assertThat(jdbc.queryForObject("SELECT status FROM quotes WHERE id = ?::uuid", String.class, quote)).isEqualTo("DRAFT");
+        });
+    }
+
+    @Test
+    void bookingOverAnAbsenceIsAlwaysAsked() {
+        ObjectNode over = json.createObjectNode().put("ignoreBlocks", true);
+        assertThat(tools.runsAlone("appointments_create", json.createObjectNode(), Autonomy.STANDARD)).isTrue();
+        assertThat(tools.runsAlone("appointments_create", over, Autonomy.FULL)).isFalse();
+    }
+
+    /** A new tool asks until someone decides otherwise; these must never stop asking. */
+    @Test
+    void moneyRecordsAndFreeWordsAlwaysAsk() {
+        for (String name : List.of("receipts_record", "patients_create", "patients_update", "appointments_update", "patient_message_send",
+                "patient_consent_set", "recall_reminders_send")) {
+            assertThat(tools.runsAlone(name, json.createObjectNode(), Autonomy.FULL)).as(name).isFalse();
+        }
+        assertThat(ToolCatalogue.TOOLS).filteredOn(t -> t.alone == Autonomy.FULL).extracting(t -> t.name)
+                .containsExactlyInAnyOrder("quote_send_whatsapp", "invoice_send_whatsapp", "appointment_remind", "invoice_remind");
+    }
+
+    @Test
+    void theClinicsChoiceIsKeptWhenAnOlderScreenSavesTheSettings() throws Exception {
+        UUID admin = user(practice, "ADMIN");
+        for (Map<String, Object> body : List.of(
+                Map.<String, Object>of("enabled", true, "monthlyBudgetUsd", 5, "userIds", List.of(doctor), "autonomy", "FULL"),
+                Map.<String, Object>of("enabled", true, "monthlyBudgetUsd", 5, "userIds", List.of(doctor)))) {
+            HttpResponse<String> saved = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/assistant/settings"))
+                    .header("Authorization", "Bearer " + jwt.generateToken(admin, admin + "@x.ma", "ADMIN")).header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+            assertThat(json.readTree(saved.body()).path("autonomy").asText()).isEqualTo("FULL");
+        }
     }
 
     // ── Access, stopping, files ──

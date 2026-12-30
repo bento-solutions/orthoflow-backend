@@ -25,6 +25,7 @@ public class InvoiceController {
     private final com.orthoflow.billing.application.service.InvoicePdfService invoicePdf;
     private final com.orthoflow.export.application.service.ExportService exportService;
     private final com.orthoflow.messaging.application.service.DocumentWhatsAppService documentWhatsApp;
+    private final com.orthoflow.messaging.application.service.PatientWhatsAppService whatsApp;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -42,6 +43,24 @@ public class InvoiceController {
     @GetMapping("/{id}")
     public InvoiceResponse getInvoice(@PathVariable UUID id) {
         return billingService.getInvoice(id);
+    }
+
+    /** Sends an issued invoice to its patient on WhatsApp. {@code lang}: the patient's own when left out. */
+    @PostMapping("/{id}/send-whatsapp")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public com.orthoflow.messaging.application.service.PatientWhatsAppService.PatientMessageQueued sendWhatsApp(
+            @PathVariable UUID id, @RequestParam(required = false) String lang) {
+        InvoiceResponse invoice = billingService.getInvoice(id);
+        if (invoice.getStatus() == com.orthoflow.billing.domain.model.InvoiceStatus.DRAFT
+                || invoice.getStatus() == com.orthoflow.billing.domain.model.InvoiceStatus.CANCELLED) {
+            throw new com.orthoflow.common.exception.ConflictException(invoice.getStatus() == com.orthoflow.billing.domain.model.InvoiceStatus.DRAFT
+                    ? "This invoice is still a draft: it has to be issued first. Nothing was sent" : "This invoice is cancelled. Nothing was sent");
+        }
+        String language = lang != null ? lang : whatsApp.requireReachable(invoice.getPatientId()).preferredLanguage();
+        var rendered = invoicePdf.render(id, language);
+        return whatsApp.sendDocument(currentUserProvider.requirePracticeId(), rendered.patientId(),
+                com.orthoflow.messaging.application.service.DocumentWhatsAppService.DocumentKind.INVOICE, rendered.number(),
+                rendered.bytes(), "facture-" + rendered.number() + ".pdf", language, currentUserProvider.requireUserId());
     }
 
     /** The printed invoice, with the clinic's letterhead, in {@code lang} (fr, en, ar). */

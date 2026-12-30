@@ -282,6 +282,18 @@ class SecurityPolicyTest {
                 Case.restricted(HttpMethod.GET, "/patients/" + ID + "/devis/pdf",
                         "printing a patient quote requires BILLING_READ", ASSISTANT, DOCTOR, ADMIN),
 
+                // ── Messages to one patient ───────────────────────────────────
+                Case.restricted(HttpMethod.POST, "/quotes/" + ID + "/send-whatsapp",
+                        "sending a devis takes MESSAGING_SEND and BILLING_READ", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/invoices/" + ID + "/send-whatsapp",
+                        "sending an invoice takes MESSAGING_SEND and BILLING_READ", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/invoices/" + ID + "/remind",
+                        "a payment reminder takes MESSAGING_SEND and BILLING_READ", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/appointments/" + ID + "/remind",
+                        "an appointment reminder takes MESSAGING_SEND and AGENDA_VIEW", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/patients/" + ID + "/messages",
+                        "writing to a patient takes MESSAGING_SEND", ASSISTANT, DOCTOR, ADMIN),
+
                 // ── Practice settings ────────────────────────────────────────
                 Case.restricted(HttpMethod.GET, "/settings/practice",
                         "reading settings is open to everyone", ASSISTANT, DOCTOR, ADMIN),

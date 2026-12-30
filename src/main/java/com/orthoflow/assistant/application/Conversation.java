@@ -31,6 +31,8 @@ final class Conversation {
     /** Screen steps sent to the browser and not answered yet, by call id. */
     final Map<String, CompletableFuture<String>> screenCalls = new ConcurrentHashMap<>();
     volatile String lang;
+    /** The latest request was spoken: the answer will be read aloud. */
+    volatile boolean handsFree;
     volatile boolean pagesSent;
     volatile Proposal proposal;
     /** A proposal went unconfirmed: the model is told with the next request. */

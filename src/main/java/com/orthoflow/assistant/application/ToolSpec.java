@@ -28,6 +28,8 @@ final class ToolSpec {
     final Set<String> required = new LinkedHashSet<>();
     /** The endpoint replaces the whole record: what the model leaves out is taken from this path first. */
     String mergeFrom;
+    /** The least freedom at which a hands-free request runs it without asking; null: always asks. */
+    Autonomy alone;
     /** The endpoint returns every patient's rows; the tool offers to keep one patient's. */
     boolean filterByPatient;
 
@@ -83,6 +85,18 @@ final class ToolSpec {
 
     ToolSpec merge() {
         mergeFrom = path;
+        return this;
+    }
+
+    /** Easily put right, and seen by nobody outside the clinic. */
+    ToolSpec alone() {
+        alone = Autonomy.STANDARD;
+        return this;
+    }
+
+    /** Reaches a patient, with a fixed wording, at the number on their file. */
+    ToolSpec aloneWhenFull() {
+        alone = Autonomy.FULL;
         return this;
     }
 
