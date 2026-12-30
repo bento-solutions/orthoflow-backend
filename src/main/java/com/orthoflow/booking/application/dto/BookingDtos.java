@@ -1,5 +1,8 @@
 package com.orthoflow.booking.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.orthoflow.messaging.domain.model.MessageChannel;
+import com.orthoflow.scheduling.application.dto.AppointmentResponse;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDate;
@@ -101,6 +104,7 @@ public final class BookingDtos {
      * Response for an atomic public booking.
      * {@code registrationUrl} is populated ONLY for newly created patients whose form is incomplete
      * so they can optionally fill it on the website — never for existing patients (privacy) and never via GET.
+     * {@code confirmationByWhatsapp} is true only when the confirmation really goes out: the page says nothing about WhatsApp otherwise.
      */
     @io.swagger.v3.oas.annotations.media.Schema(name = "DirectBookResponse")
     public record DirectBookResponse(
@@ -115,7 +119,8 @@ public final class BookingDtos {
             String registrationUrl,
             boolean registrationAlreadyCompleted,
             boolean existingPatient,
-            boolean registrationLinkSentByWhatsapp) {
+            boolean registrationLinkSentByWhatsapp,
+            boolean confirmationByWhatsapp) {
     }
 
     // ── Staff side ──
@@ -127,6 +132,16 @@ public final class BookingDtos {
     }
 
     public record Confirm(UUID patientId, UUID practitionerId, UUID chairId, OffsetDateTime startsAt, Boolean ignoreBlocks) {
+    }
+
+    /** The appointment, plus {@code patientMessage}: the channel the patient is told on, null when no message goes out. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "BookingConfirmed")
+    public record Confirmed(@JsonUnwrapped AppointmentResponse appointment, MessageChannel patientMessage) {
+    }
+
+    /** {@code patientMessage}: the channel the patient is told on, null when no message goes out and staff must call. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "BookingDeclined")
+    public record Declined(MessageChannel patientMessage) {
     }
 
     public record Decline(@Size(max = 500) String reason) {

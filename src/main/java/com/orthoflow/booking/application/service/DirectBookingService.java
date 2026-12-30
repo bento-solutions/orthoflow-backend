@@ -11,6 +11,7 @@ import com.orthoflow.export.application.port.LetterheadProvider;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.application.service.ConsentService;
 import com.orthoflow.messaging.application.service.LandingPageContacts;
+import com.orthoflow.messaging.application.service.MessageDelivery;
 import com.orthoflow.messaging.application.service.MessageService;
 import com.orthoflow.messaging.application.service.PhoneNumbers;
 import com.orthoflow.messaging.domain.model.MessageChannel;
@@ -86,6 +87,7 @@ public class DirectBookingService {
     private final RegistrationService registrationService;
     private final ConsentService consent;
     private final MessageService messages;
+    private final MessageDelivery delivery;
     private final LandingPageContacts landingPageContacts;
     private final MessagingProperties messagingProperties;
     private final PracticeZone practiceZone;
@@ -155,7 +157,7 @@ public class DirectBookingService {
 
         // Step (d): Queue WhatsApp confirmation asynchronously via outbox with clinic Google Maps location.
         var localStart = request.startsAt().atZoneSameInstant(core.zone());
-        messages.enqueue(OutgoingMessage.builder()
+        var confirmation = messages.enqueue(OutgoingMessage.builder()
                 .practiceId(core.practiceId())
                 .channel(MessageChannel.WHATSAPP)
                 .purpose(MessagePurpose.BOOKING_CONFIRMED)
@@ -185,7 +187,8 @@ public class DirectBookingService {
                 responseRegistrationUrl,
                 alreadyCompleted,
                 core.existingPatient(),
-                false);
+                false,
+                delivery.channelOf(confirmation).isPresent());
     }
 
     private BookedCore commitPatientAndAppointment(UUID practiceId, UUID requestedPractitionerId, String requestedDoctorName,
@@ -278,7 +281,7 @@ public class DirectBookingService {
     private static DirectBookResponse honeypotResponse(DirectBookRequest request) {
         UUID fakeId = UUID.randomUUID();
         return new DirectBookResponse(reference(fakeId), fakeId, request.startsAt(), 30,
-                null, null, null, null, null, false, false, false);
+                null, null, null, null, null, false, false, false, false);
     }
 
     static String sanitizeText(String raw, int maxLen) {

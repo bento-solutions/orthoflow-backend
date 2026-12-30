@@ -3,7 +3,6 @@ package com.orthoflow.booking.presentation;
 import com.orthoflow.booking.application.dto.BookingDtos.*;
 import com.orthoflow.booking.application.service.BookingService;
 import com.orthoflow.common.security.CurrentUserProvider;
-import com.orthoflow.scheduling.application.dto.AppointmentResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -44,14 +43,13 @@ public class BookingAdminController {
 
     @PostMapping("/requests/{id}/confirm")
     @ResponseStatus(HttpStatus.CREATED)
-    public AppointmentResponse confirm(@PathVariable UUID id, @RequestBody(required = false) Confirm request) {
+    public Confirmed confirm(@PathVariable UUID id, @RequestBody(required = false) Confirm request) {
         return service.confirm(currentUser.requirePracticeId(), currentUser.requireUserId(), id,
                 request == null ? new Confirm(null, null, null, null, null) : request);
     }
 
     @PostMapping("/requests/{id}/decline")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void decline(@PathVariable UUID id, @RequestBody(required = false) Decline request) {
-        service.decline(currentUser.requirePracticeId(), currentUser.requireUserId(), id, request == null ? null : request.reason());
+    public Declined decline(@PathVariable UUID id, @RequestBody(required = false) Decline request) {
+        return service.decline(currentUser.requirePracticeId(), currentUser.requireUserId(), id, request == null ? null : request.reason());
     }
 }

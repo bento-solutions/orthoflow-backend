@@ -1,6 +1,7 @@
 package com.orthoflow.booking;
 
 import com.orthoflow.booking.application.dto.BookingDtos.Availability;
+import com.orthoflow.booking.application.dto.BookingDtos.Confirm;
 import com.orthoflow.booking.application.dto.BookingDtos.DirectBookRequest;
 import com.orthoflow.booking.application.dto.BookingDtos.DirectBookResponse;
 import com.orthoflow.booking.application.dto.BookingDtos.Settings;
@@ -11,6 +12,8 @@ import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.ValidationException;
 import com.orthoflow.common.tenancy.Tenancy;
 import com.orthoflow.messaging.application.service.PhoneNumbers;
+import com.orthoflow.messaging.domain.model.MessageChannel;
+import com.orthoflow.messaging.infrastructure.MessagingProperties;
 import com.orthoflow.registration.application.service.RegistrationService;
 import com.orthoflow.testsupport.PostgresTestSupport;
 import com.orthoflow.testsupport.SpringDbTest;
@@ -51,6 +54,8 @@ class DirectBookingIntegrationTest extends SpringDbTest {
     private DirectBookingService directBooking;
     @Autowired
     private BookingProperties properties;
+    @Autowired
+    private MessagingProperties messaging;
     @Autowired
     private Tenancy tenancy;
 
@@ -163,6 +168,76 @@ class DirectBookingIntegrationTest extends SpringDbTest {
                 .contains("12 rue des Tests")
                 .contains("https://www.google.com/maps/search/?api=1&query=")
                 .doesNotContain("/public/register/");
+    }
+
+    /** The page repeats this to the patient, so it must not promise a message that the sender will cancel. */
+    @Test
+    void saysTheConfirmationGoesByWhatsappOnlyWhenWhatsappIsOn() {
+        assertThat(book(slots.get(0), "0612345601").confirmationByWhatsapp()).isFalse();
+
+        withWhatsappOn(() -> assertThat(book(slots.get(1), "0612345602").confirmationByWhatsapp()).isTrue());
+
+        withWhatsappOn(() -> {
+            messaging.getSender().setEnabled(false);
+            try {
+                assertThat(book(slots.get(2), "0612345603").confirmationByWhatsapp()).isFalse();
+            } finally {
+                messaging.getSender().setEnabled(true);
+            }
+        });
+    }
+
+    @Test
+    void tellsStaffWhetherTheirAnswerReachesThePatient() {
+        UUID admin = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email, password_hash, first_name, last_name, role, practice_id) VALUES (?, ?, 'x', 'A', 'B', 'ADMIN', ?)",
+                admin, admin + "@x.ma", practice);
+        signInAs(admin, practice);
+        PostgresTestSupport.patient(jdbc, practice, "Nadia", "Zniber", "1990-01-01", "+212612345611", null);
+        Confirm asRequested = new Confirm(null, null, null, null, false);
+
+        assertThat(booking.confirm(practice, admin, request(0, "0612345610"), asRequested).patientMessage()).isNull();
+        assertThat(booking.decline(practice, admin, request(1, "0612345611"), null).patientMessage()).isNull();
+
+        withWhatsappOn(() -> {
+            var confirmed = booking.confirm(practice, admin, request(2, "0612345612"), asRequested);
+            assertThat(confirmed.patientMessage()).isEqualTo(MessageChannel.WHATSAPP);
+            assertThat(confirmed.appointment().getId()).isNotNull();
+            assertThat(booking.decline(practice, admin, request(3, "0612345611"), null).patientMessage())
+                    .isEqualTo(MessageChannel.WHATSAPP);
+            // Nobody has shown that this number is theirs, so it is never messaged.
+            assertThat(booking.decline(practice, admin, request(4, "0612345613"), null).patientMessage()).isNull();
+        });
+    }
+
+    private DirectBookResponse book(OffsetDateTime slot, String phone) {
+        return tenancy.callAs(practice, () -> directBooking.bookForConfiguredDoctor(
+                new DirectBookRequest(typeId, null, slot, "Salma Benali", phone, "+212", null, "fr", true, null, null),
+                null, "127.0.0.1"));
+    }
+
+    private UUID request(int slot, String phone) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO booking_requests (id, practice_id, appointment_type_id, practitioner_id, starts_at, duration_minutes,
+                                              first_name, last_name, phone, language, source, proven)
+                VALUES (?, ?, ?, ?, ?, 30, 'Rania', 'Fassi', ?, 'fr', 'BOOKING_PAGE', FALSE)
+                """, id, practice, typeId, doctorPractitioner, slots.get(slot), phone);
+        return id;
+    }
+
+    private void withWhatsappOn(Runnable check) {
+        var whatsapp = messaging.getWhatsapp();
+        boolean enabled = whatsapp.isEnabled();
+        String key = whatsapp.getApiKey();
+        whatsapp.setEnabled(true);
+        whatsapp.setApiKey("test-only");
+        try {
+            check.run();
+        } finally {
+            whatsapp.setEnabled(enabled);
+            whatsapp.setApiKey(key);
+        }
     }
 
     @Test

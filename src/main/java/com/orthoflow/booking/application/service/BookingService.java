@@ -12,6 +12,7 @@ import com.orthoflow.common.tenancy.Practices;
 import com.orthoflow.messaging.application.dto.OutgoingMessage;
 import com.orthoflow.messaging.application.service.ConsentService;
 import com.orthoflow.messaging.application.service.LandingPageContacts;
+import com.orthoflow.messaging.application.service.MessageDelivery;
 import com.orthoflow.messaging.application.service.MessageService;
 import com.orthoflow.messaging.application.service.StaffNotifier;
 import com.orthoflow.messaging.domain.model.MessageChannel;
@@ -93,6 +94,7 @@ public class BookingService {
     private final PatientRegistrar patientRegistrar;
     private final ConsentService consent;
     private final MessageService messages;
+    private final MessageDelivery delivery;
     private final StaffNotifier notifier;
     private final PracticeZone practiceZone;
     private final LiveEventPublisher liveEvents;
@@ -320,7 +322,7 @@ public class BookingService {
      * for any appointment. {@code actorId} is null for an auto-confirm.
      */
     @Transactional
-    public AppointmentResponse confirm(UUID practiceId, UUID actorId, UUID requestId, Confirm c) {
+    public Confirmed confirm(UUID practiceId, UUID actorId, UUID requestId, Confirm c) {
         Map<String, Object> row = pendingRow(practiceId, requestId);
         UUID typeId = (UUID) row.get("appointment_type_id");
         int duration = (Integer) row.get("duration_minutes");
@@ -362,16 +364,16 @@ public class BookingService {
         jdbc.update("UPDATE booking_requests SET status = 'CONFIRMED', patient_id = ?, appointment_id = ?, practitioner_id = ?, starts_at = ?, decided_by = ?, decided_at = NOW() WHERE id = ?",
                 patientId, appointment.getId(), practitionerId, startsAt, actorId, requestId);
         ZoneId zone = practiceZone.of(practiceId);
-        messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(blank(phone) ? MessageChannel.EMAIL : MessageChannel.WHATSAPP)
+        var message = messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(blank(phone) ? MessageChannel.EMAIL : MessageChannel.WHATSAPP)
                 .purpose(MessagePurpose.BOOKING_CONFIRMED).patientId(patientId).language((String) row.get("language"))
                 .variables(Map.of("date", DAY.format(startsAt.atZoneSameInstant(zone)), "time", TIME.format(startsAt.atZoneSameInstant(zone))))
                 .relatedType("APPOINTMENT").relatedId(appointment.getId()).skipConsentCheck(true).build());
         liveEvents.publish(practiceId, "booking-request", requestId);
-        return appointment;
+        return new Confirmed(appointment, delivery.channelOf(message).orElse(null));
     }
 
     @Transactional
-    public void decline(UUID practiceId, UUID actorId, UUID requestId, String reason) {
+    public Declined decline(UUID practiceId, UUID actorId, UUID requestId, String reason) {
         Map<String, Object> row = pendingRow(practiceId, requestId);
         jdbc.update("UPDATE booking_requests SET status = 'DECLINED', decline_reason = ?, decided_by = ?, decided_at = NOW() WHERE id = ?", blankToNull(reason), actorId, requestId);
         String phone = (String) row.get("phone");
@@ -379,13 +381,14 @@ public class BookingService {
         if (blank(phone) || !(knownPatient(practiceId, phone).isPresent() || landingPageContacts.wroteFromThisNumber(practiceId, phone))) {
             // A number typed into a public form may belong to someone else: staff phone these people instead.
             liveEvents.publish(practiceId, "booking-request", requestId);
-            return;
+            return new Declined(null);
         }
-        messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(MessageChannel.WHATSAPP)
+        var message = messages.enqueue(OutgoingMessage.builder().practiceId(practiceId).channel(MessageChannel.WHATSAPP)
                 .purpose(MessagePurpose.BOOKING_DECLINED).patientId(patientId).recipient(phone)
                 .language((String) row.get("language")).variables(Map.of("patientName", row.get("first_name") + " " + row.get("last_name")))
                 .skipConsentCheck(true).build());
         liveEvents.publish(practiceId, "booking-request", requestId);
+        return new Declined(delivery.channelOf(message).orElse(null));
     }
 
     /** A request for a time that has passed will never be answered; mark it so it leaves the inbox. */
