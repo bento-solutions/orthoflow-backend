@@ -190,7 +190,7 @@ public class CycleService {
         notifier.toPermission(practiceId, Permission.STERILIZATION_MANAGE, MessagePurpose.GENERIC,
                 "Cycle de stérilisation en échec : " + c.autoclaveName() + " n° " + c.number(),
                 "Le contrôle du cycle n° " + c.number() + " (" + c.autoclaveName() + ") a échoué. Le matériel concerné est remis à retraiter"
-                        + (uses > 0 ? "; " + uses + " utilisation(s) sur des patients sont à examiner dans l'onglet Exposition." : "."),
+                        + (uses > 0 ? "; " + uses + " utilisation(s) sur des patients sont à examiner : ouvrez ce cycle dans l'onglet Cycles, section Patients concernés." : "."),
                 "STERILIZATION_CYCLE", c.id());
     }
 

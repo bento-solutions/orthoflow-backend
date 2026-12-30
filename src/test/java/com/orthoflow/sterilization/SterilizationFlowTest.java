@@ -149,6 +149,9 @@ class SterilizationFlowTest extends SpringDbTest {
         assertThat(traceability.forItem(practice, idle)).extracting(TraceEntry::action).contains("RECALLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM message_outbox WHERE practice_id = ? AND subject LIKE 'Cycle de stérilisation en échec%'",
                 Integer.class, practice)).as("staff were told").isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT body FROM message_outbox WHERE practice_id = ? AND subject LIKE 'Cycle de stérilisation en échec%'",
+                String.class, practice)).as("and where to look, by the names on the screen")
+                .allSatisfy(body -> assertThat(body).contains("onglet Cycles", "Patients concernés").doesNotContain("Exposition"));
 
         assertThatThrownBy(() -> cycles.recordControl(practice, user, id, new ControlRequest(ControlResult.PASSED, null)))
                 .isInstanceOf(ConflictException.class);
