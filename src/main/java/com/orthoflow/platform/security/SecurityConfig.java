@@ -328,6 +328,8 @@ public class SecurityConfig {
             // ── Sterilization, endo kits, handpieces ────────────────────────
             // Reading the register is as sensitive as writing it (it names the
             // patients an instrument touched), so one permission covers both.
+            // Each kind of list also asks for the right to add its records by hand (KindImporter.allowed).
+            .requestMatchers("/imports", "/imports/**").hasAuthority(Permission.DATA_IMPORT.name())
             .requestMatchers("/sterilization/**", "/endo/**").hasAuthority(Permission.STERILIZATION_MANAGE.name())
 
             // ── Practice analytics ──────────────────────────────────────────

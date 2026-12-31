@@ -54,6 +54,8 @@ public enum Permission {
     SURVEYS_VIEW,
     ANALYTICS_VIEW,
     STERILIZATION_MANAGE,
+    /** Bringing in lists from files; what each list needs is checked on top (patients, agenda, stock…). */
+    DATA_IMPORT,
     SETTINGS_MANAGE,
     USERS_MANAGE;
 
@@ -72,14 +74,14 @@ public enum Permission {
                 RETROCESSION_VIEW,
                 STOCK_READ, STOCK_WRITE, LAB_ORDERS_MANAGE, TASKS_MANAGE,
                 MESSAGING_SEND, MESSAGING_VIEW, BOOKING_REVIEW, SURVEYS_VIEW, ANALYTICS_VIEW,
-                STERILIZATION_MANAGE));
+                STERILIZATION_MANAGE, DATA_IMPORT));
         DEFAULTS.put(ASSISTANT, EnumSet.of(
                 PATIENT_READ, PATIENT_WRITE,
                 AGENDA_VIEW, AGENDA_MANAGE, WAITING_ROOM_MANAGE,
                 BILLING_READ, BILLING_WRITE,
                 STOCK_READ, STOCK_WRITE, LAB_ORDERS_MANAGE, TASKS_MANAGE,
                 MESSAGING_SEND, MESSAGING_VIEW, BOOKING_REVIEW,
-                STERILIZATION_MANAGE));
+                STERILIZATION_MANAGE, DATA_IMPORT));
     }
 
     /** What a role holds until an admin customises it. Mutable copy; never null. */

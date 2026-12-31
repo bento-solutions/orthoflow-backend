@@ -403,6 +403,11 @@ class SecurityPolicyTest {
                 Case.restricted(HttpMethod.PUT, "/analytics/goals/2026", "saving a goal is finance management", ADMIN),
 
                 // ── Sterilization, endo and help (phase 6) ────────────────────
+                Case.restricted(HttpMethod.GET, "/imports", "what was brought in from files", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.GET, "/imports/kinds", "what a file may bring in", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/imports/check", "reading a file before importing it", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/imports", "importing a list", ASSISTANT, DOCTOR, ADMIN),
+                Case.restricted(HttpMethod.POST, "/imports/" + ID + "/undo", "undoing an import", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.GET, "/sterilization/items", "the register names the patients an instrument touched", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.POST, "/sterilization/items/" + ID + "/use", "using an instrument records the patient", ASSISTANT, DOCTOR, ADMIN),
                 Case.restricted(HttpMethod.POST, "/sterilization/cycles", "loading an autoclave", ASSISTANT, DOCTOR, ADMIN),

@@ -1,6 +1,7 @@
 package com.orthoflow.patient.application.service;
 
 import com.orthoflow.common.numbering.DocumentNumbers;
+import com.orthoflow.common.tenancy.CurrentPractice;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -19,10 +20,16 @@ public class PatientCodeGenerator {
 
     private final JdbcTemplate jdbc;
     private final DocumentNumbers documentNumbers;
+    private final CurrentPractice currentPractice;
 
+    /** The next free code: one typed or imported by hand ("P-00012") may stand in the way of the series. */
     public String next() {
-        Long n = documentNumbers.next("patient_code");
-        return "P-" + String.format("%05d", n);
+        UUID practiceId = currentPractice.require();
+        String code;
+        do {
+            code = "P-" + String.format("%05d", documentNumbers.next(practiceId, "patient_code"));
+        } while (taken(practiceId, code, null));
+        return code;
     }
 
     /** Whether another patient (archived ones included) already has this code. */
