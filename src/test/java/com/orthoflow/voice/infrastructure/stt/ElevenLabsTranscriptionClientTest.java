@@ -112,6 +112,15 @@ class ElevenLabsTranscriptionClientTest {
     }
 
     @Test
+    void aRequestToTheAssistantIsHeardInWhicheverLanguageItIsSpoken() {
+        properties.setLanguage("fr");
+        send(TranscriptionProvider.ANY_LANGUAGE);
+
+        assertThat(sentBody.get()).doesNotContain("language_code").doesNotContain("carie récurrente")
+                .contains(field("keyterms", "devis"), field("keyterms", "الدوسي"));
+    }
+
+    @Test
     void aFluentSentenceHeardInNoiseIsDroppedAndQuietSpeechIsKept() {
         answer = answer("Bonjour, madame, monsieur.", -1.25);
         TranscriptionResult noise = send("fr");
@@ -198,7 +207,7 @@ class ElevenLabsTranscriptionClientTest {
     void theSharedKeyTermsRespectTheVendorsLimits() {
         assertThat(ClinicalKeyTerms.FRENCH).hasSizeLessThanOrEqualTo(100);
         assertThat(ClinicalKeyTerms.ENGLISH).hasSizeLessThanOrEqualTo(100);
-        assertThat(Stream.concat(ClinicalKeyTerms.FRENCH.stream(), ClinicalKeyTerms.ENGLISH.stream()))
+        assertThat(Stream.of(ClinicalKeyTerms.FRENCH, ClinicalKeyTerms.ENGLISH, ClinicalKeyTerms.REQUESTS).flatMap(java.util.List::stream))
                 .allSatisfy(term -> {
                     assertThat(term).hasSizeLessThanOrEqualTo(50).doesNotContainPattern("[<>{}\\[\\]\\\\]");
                     assertThat(term.split("[\\s-]+")).hasSizeLessThanOrEqualTo(5);

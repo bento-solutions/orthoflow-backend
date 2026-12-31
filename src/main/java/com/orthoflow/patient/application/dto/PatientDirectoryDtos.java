@@ -22,6 +22,10 @@ public final class PatientDirectoryDtos {
                       UUID photoFileId, OffsetDateTime createdAt, java.math.BigDecimal balanceDue, java.math.BigDecimal credit) {
     }
 
+    /** A patient whose name sounds like the one heard. */
+    public record SoundsLike(UUID id, String patientCode, String firstName, String lastName, LocalDate dateOfBirth, String phone) {
+    }
+
     @io.swagger.v3.oas.annotations.media.Schema(name = "PatientKpis")
     /**
      * The clinic's patient figures, counted by the database over every patient. The dashboard used to

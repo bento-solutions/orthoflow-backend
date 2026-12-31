@@ -128,6 +128,12 @@ public class GeminiTranscriptionClient implements TranscriptionProvider {
             + "veneer; occlusale, mésiale, distale, vestibulaire, linguale, palatine; annule, undo; "
             + "enlève, remove; non en fait, actually; fin de l'examen, end examination";
 
+    /** What replaces the charting vocabulary when the clip is a request to the assistant. */
+    static final String REQUEST_CONTEXT = "This clip is not charting: it is a request to the clinic software's assistant, in French, "
+            + "Moroccan Darija, Arabic or English, often mixed. Write Darija and Arabic in Arabic script. Put the same words in "
+            + "normalized as in text. Words to expect: Calypso, "
+            + String.join(", ", ClinicalKeyTerms.REQUESTS.subList(1, ClinicalKeyTerms.REQUESTS.size())) + ".";
+
     private static final Map<String, Object> RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -368,6 +374,7 @@ public class GeminiTranscriptionClient implements TranscriptionProvider {
      */
     String userInstruction(String languageOverride, String prompt) {
         StringBuilder text = new StringBuilder("Transcribe this recording.");
+        if (TranscriptionProvider.isAnyLanguage(languageOverride)) return text.append(' ').append(REQUEST_CONTEXT).toString();
         String language = languageOverride != null && !languageOverride.isBlank()
                 ? languageOverride.trim()
                 : properties.getLanguage();

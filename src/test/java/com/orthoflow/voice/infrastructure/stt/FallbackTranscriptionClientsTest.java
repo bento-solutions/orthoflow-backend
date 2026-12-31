@@ -102,6 +102,14 @@ class FallbackTranscriptionClientsTest {
     }
 
     @Test
+    void assemblyIsToldARequestToTheAssistantMayBeInAnyLanguage() {
+        Map<String, Object> request = assembly.config(null, TranscriptionProvider.ANY_LANGUAGE);
+
+        assertThat((String) request.get("prompt")).contains("Darija").contains("Arabic").doesNotContain("dentiste");
+        assertThat(request.get("keyterms_prompt")).isEqualTo(ClinicalKeyTerms.REQUESTS);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void assemblyDescribesTheRecordingInEnglishWhenTheDentistDictatesInEnglish() {
         Map<String, Object> english = assembly.config("Calypso; tooth 16", "en");

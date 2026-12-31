@@ -149,7 +149,8 @@ public class SpeechToTextService {
 
     /**
      * @param audio    the recorded clip (the browser sends 16 kHz WAV)
-     * @param language ISO-639-1 hint, or null/blank to let the provider detect
+     * @param language ISO-639-1 hint, null/blank for the configured one, or
+     *                 {@link TranscriptionProvider#ANY_LANGUAGE} for whichever is spoken
      * @param prompt   optional bias text (names, clinical terms), or null
      */
     public TranscriptionResponse transcribe(MultipartFile audio, String language, String prompt) {

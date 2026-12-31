@@ -175,6 +175,7 @@ public class ElevenLabsTranscriptionClient implements TranscriptionProvider {
 
     /** The two-letter code of what the browser asked for, else the configured hint, else null to detect. */
     String languageCode(String language) {
+        if (TranscriptionProvider.isAnyLanguage(language)) return null;
         String wanted = language != null && !language.isBlank() ? language : properties.getLanguage();
         if (wanted == null || wanted.isBlank()) return null;
         String code = wanted.trim().toLowerCase(Locale.ROOT).split("[-_]")[0];

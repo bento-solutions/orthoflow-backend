@@ -30,6 +30,24 @@ public class PatientDirectoryService {
     private final ReferralSourceJpaRepository referralSources;
     private final PracticeZone practiceZone;
 
+    /** Below this, two names only share a letter or two. */
+    private static final double SOUNDS_ALIKE = 0.62;
+    /** How far behind the closest name another may be and still be meant. */
+    private static final double CLOSE_BEHIND = 0.2;
+
+    /** Patients whose name sounds like {@code name}, heard in any language or alphabet, closest first. */
+    @Transactional(readOnly = true)
+    public List<SoundsLike> soundingLike(UUID practiceId, String name) {
+        NameSound.Sound heard = NameSound.of(name);
+        record Scored(SoundsLike patient, double score) {
+        }
+        List<Scored> close = query.names(practiceId).stream()
+                .map(p -> new Scored(p, NameSound.likeness(heard, p.firstName(), p.lastName())))
+                .filter(s -> s.score() >= SOUNDS_ALIKE)
+                .sorted(java.util.Comparator.comparingDouble(Scored::score).reversed()).toList();
+        return close.stream().filter(s -> s.score() >= close.get(0).score() - CLOSE_BEHIND).limit(8).map(Scored::patient).toList();
+    }
+
     @Transactional(readOnly = true)
     public Page<Row> list(PatientDirectoryQuery.Filter filter, String sort, boolean descending, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 200);

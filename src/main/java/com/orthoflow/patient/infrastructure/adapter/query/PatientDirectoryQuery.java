@@ -75,6 +75,14 @@ public class PatientDirectoryQuery {
         }
     }
 
+    /** Everyone's name, to compare by ear: no index knows how a name sounds in two alphabets. */
+    public List<SoundsLike> names(UUID practiceId) {
+        return jdbc.query("SELECT id, patient_code, first_name, last_name, date_of_birth, phone FROM patients "
+                        + "WHERE practice_id = :practice AND deleted_at IS NULL", new MapSqlParameterSource("practice", practiceId),
+                (rs, i) -> new SoundsLike(rs.getObject("id", UUID.class), rs.getString("patient_code"), rs.getString("first_name"),
+                        rs.getString("last_name"), rs.getObject("date_of_birth", java.time.LocalDate.class), rs.getString("phone")));
+    }
+
     public List<Row> page(Filter f, String sort, boolean descending, int page, int size) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         String where = where(f, params);

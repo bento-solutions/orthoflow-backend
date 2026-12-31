@@ -62,6 +62,9 @@ public class GroqTranscriptionClient implements TranscriptionProvider {
 
     static final String PROMPT = "Calypso, dent seize. Vocabulaire dentaire : " + String.join(", ", PROMPT_TERMS) + ".";
 
+    /** For a request to the assistant. The name alone: a prompt in one language pulls the others towards it. */
+    static final String PROMPT_REQUEST = "Calypso.";
+
     /** Whisper's own estimate that a segment holds no speech, above which it is dropped. */
     static final double NO_SPEECH_CEILING = 0.6;
 
@@ -132,13 +135,14 @@ public class GroqTranscriptionClient implements TranscriptionProvider {
             parts.add(field(boundary, "response_format", "verbose_json"));
             parts.add(field(boundary, "temperature", Double.toString(properties.getTemperature())));
 
+            boolean any = TranscriptionProvider.isAnyLanguage(languageOverride);
             String language = languageOverride != null && !languageOverride.isBlank()
                     ? languageOverride.trim()
                     : properties.getLanguage();
-            if (language != null && !language.isBlank()) {
+            if (!any && language != null && !language.isBlank()) {
                 parts.add(field(boundary, "language", language.trim()));
             }
-            parts.add(field(boundary, "prompt", PROMPT));
+            parts.add(field(boundary, "prompt", any ? PROMPT_REQUEST : PROMPT));
             parts.add(filePart(boundary, "file", filename, contentType, audio));
             parts.add(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 

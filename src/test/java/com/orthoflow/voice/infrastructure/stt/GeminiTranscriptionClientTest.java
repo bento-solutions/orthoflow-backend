@@ -211,6 +211,15 @@ class GeminiTranscriptionClientTest {
         assertThat(instruction.length()).isLessThan(GeminiTranscriptionClient.MAX_HINT_CHARS + 300);
     }
 
+    @Test
+    void aRequestToTheAssistantIsNotGivenTheChartingVocabulary() {
+        properties.setLanguage("fr");
+        String instruction = client.userInstruction(TranscriptionProvider.ANY_LANGUAGE, null);
+
+        assertThat(instruction).contains("Darija").contains("not charting")
+                .doesNotContain("Interface language").doesNotContain(GeminiTranscriptionClient.DEFAULT_VOCABULARY);
+    }
+
     // ── Overload fallback ───────────────────────────────────────────────
 
     @Test

@@ -11,6 +11,7 @@ import com.orthoflow.patient.infrastructure.adapter.query.PatientDirectoryQuery;
 import com.orthoflow.storage.application.service.FileService;
 import com.orthoflow.storage.domain.model.FileOwnerType;
 import com.orthoflow.storage.domain.model.StoredFile;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
@@ -58,6 +59,13 @@ public class PatientDirectoryController {
                 gender == null || gender.isBlank() ? null : gender.toUpperCase(), blankToNull(status),
                 practitionerId, insurerId, duplicatesOnly, debtOnly, landingPageOnly);
         return directory.list(filter, sort, "desc".equalsIgnoreCase(dir), page, size);
+    }
+
+    /** For the assistant, which gets names by ear; no screen calls it, so it is not in the published API. */
+    @Operation(hidden = true)
+    @GetMapping("/patients/sounding-like")
+    public List<SoundsLike> soundingLike(@RequestParam String name) {
+        return directory.soundingLike(currentUser.requirePracticeId(), name);
     }
 
     @GetMapping("/patients/kpis")

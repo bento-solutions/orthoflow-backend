@@ -124,7 +124,7 @@ public class AssistantController {
         return assistant.upload(caller(http), file);
     }
 
-    /** What was dictated into the chat box. The clip is not kept. */
+    /** What was said to the assistant, or dictated into its chat box. {@code language=auto}: whichever is spoken. The clip is not kept. */
     @PostMapping(value = "/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AssistantTranscript transcribe(@RequestPart("audio") MultipartFile audio, @RequestParam(required = false) String language,
                                           HttpServletRequest http) {

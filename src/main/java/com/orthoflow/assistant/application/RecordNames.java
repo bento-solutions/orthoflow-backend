@@ -43,6 +43,8 @@ final class RecordNames {
         if (value == null) return;
         if (value.isObject()) {
             String id = value.path("id").asText("");
+            // Rows of the front desk and of what is due name their record this way.
+            for (String key : new String[]{"instalmentId", "appointmentId"}) if (id.isEmpty()) id = value.path(key).asText("");
             String name = nameOf(value);
             if (isId(id) && name != null) names.put(id, name);
             // "practitionerId" beside "practitionerName"
@@ -62,15 +64,25 @@ final class RecordNames {
         if (first != null || last != null) {
             String full = ((first == null ? "" : first) + " " + (last == null ? "" : last)).strip();
             String born = text(o, "dateOfBirth");
-            return born == null ? full : full + " (" + born + ")";
+            // A booking request: when it is for is what tells two of them apart.
+            String wanted = text(o, "startsAt");
+            return (born == null ? full : full + " (" + born + ")") + (wanted == null ? "" : ", " + minutes(wanted));
         }
         String at = text(o, "dateTime");
-        if (patient != null && at != null) return patient + ", " + at.replace('T', ' ').replaceFirst("(\\d\\d:\\d\\d).*", "$1");
-        for (String field : new String[]{"invoiceNumber", "quoteNumber", "title", "subject", "displayName", "nameFr", "name", "label", "originalName", "payee", "description"}) {
+        if (patient != null && at != null) return patient + ", " + minutes(at);
+        for (String field : new String[]{"invoiceNumber", "quoteNumber", "title", "subject", "displayName", "fullName", "nameFr", "name", "label", "originalName", "payee", "description"}) {
             String name = text(o, field);
             if (name != null) return patient == null ? name : name + ", " + patient;
         }
+        // An instalment or a cheque has no title: what it is worth and when it falls due name it.
+        String amount = text(o, o.has("remaining") ? "remaining" : "amount");
+        String due = text(o, "dueDate");
+        if (amount != null && due != null) return amount + " MAD, " + due + (patient == null ? "" : ", " + patient);
         return patient;
+    }
+
+    private static String minutes(String moment) {
+        return moment.replace('T', ' ').replaceFirst("(\\d\\d:\\d\\d).*", "$1");
     }
 
     private static String text(JsonNode o, String field) {

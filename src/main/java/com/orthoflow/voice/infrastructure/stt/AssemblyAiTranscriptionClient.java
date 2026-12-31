@@ -64,6 +64,12 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
             + "caries, crowns, fillings and the state of the gums. Commands often begin with the word Calypso. "
             + "Anything spoken in another language is transcribed as it is heard.";
 
+    /** The same for a request made to the assistant, in whichever language it comes. */
+    static final String SCENARIO_REQUEST = "A short spoken request to the assistant of a Moroccan dental clinic's software, "
+            + "often called by the name Calypso first. The speaker uses French, Moroccan Darija, Arabic or English, "
+            + "often mixed in one sentence, and names patients. Each language is transcribed as it is spoken, "
+            + "Darija and Arabic in Arabic script, never translated.";
+
     private final SpeechToTextProperties properties;
     private final VoiceProviderProperties vendors;
     private final ObjectMapper objectMapper;
@@ -164,7 +170,7 @@ public class AssemblyAiTranscriptionClient implements TranscriptionProvider {
         // The scenario is fixed text. The patient's name used to be lifted from
         // the browser's hint and appended here; it is personal data and helps
         // nothing a dictated tooth or finding needs, so it is never sent.
-        config.put("prompt", english ? SCENARIO_EN : SCENARIO);
+        config.put("prompt", TranscriptionProvider.isAnyLanguage(language) ? SCENARIO_REQUEST : english ? SCENARIO_EN : SCENARIO);
         config.put("keyterms_prompt", ClinicalKeyTerms.forLanguage(language));
         return config;
     }

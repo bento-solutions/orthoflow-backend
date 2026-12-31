@@ -100,6 +100,7 @@ public class BillingService {
         // never set at all (audit III.8).
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal discountAmount = BigDecimal.ZERO;
+        int position = 0;
         for (InvoiceLineRequest lineReq : request.getLines()) {
             BigDecimal grossLineTotal = lineReq.getUnitPrice().multiply(lineReq.getQuantity());
             BigDecimal lineDiscount = grossLineTotal
@@ -113,10 +114,11 @@ public class BillingService {
                     .unitPrice(lineReq.getUnitPrice())
                     .discountPct(lineReq.getDiscountPct())
                     .lineTotal(netLineTotal)
-                    .sortOrder(lineReq.getSortOrder())
+                    .sortOrder(lineReq.getSortOrder() == null ? position : lineReq.getSortOrder())
                     .build();
 
             invoice.addLine(line);
+            position++;
             subtotal = subtotal.add(grossLineTotal);
             discountAmount = discountAmount.add(lineDiscount);
         }

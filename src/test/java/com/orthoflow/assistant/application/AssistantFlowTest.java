@@ -225,7 +225,8 @@ class AssistantFlowTest extends SpringDbTest {
     void noToolDeletesOrGoesPastWhatAPersonMustDoThemselves() {
         assertThat(ToolCatalogue.TOOLS).noneMatch(t -> t.method.equals("DELETE"));
         assertThat(ToolCatalogue.TOOLS).filteredOn(t -> t.write)
-                .noneMatch(t -> t.path.matches(".*/(void|issue|erase|merge|cancel|settings|admin|permissions).*") || t.path.startsWith("/prescriptions"));
+                .noneMatch(t -> t.path.matches(".*/(void|erase|merge|cancel|settings|admin|permissions).*") || t.path.startsWith("/prescriptions")
+                        || t.path.contains("dental-chart") || t.path.startsWith("/tax-documents"));
     }
 
     @Test
@@ -477,6 +478,89 @@ class AssistantFlowTest extends SpringDbTest {
         assertThat(patients()).isEqualTo(1);
     }
 
+    private List<Event> confirm(JsonNode reply) throws Exception {
+        return stream(doctor, "DOCTOR", "/assistant/confirm", Map.of("conversationId", reply.path("conversationId").asText(),
+                "proposalId", reply.at("/proposal/id").asText()));
+    }
+
+    // ── Accepting, issuing, receiving ──
+
+    /** « قبل الدوفي ديال سلمى »: read, shown with what it is about, then accepted by the spoken yes. */
+    @Test
+    void aQuoteIsAcceptedAfterAYesEvenWhereTheClinicAllowsEverything() throws Exception {
+        allows(Autonomy.FULL);
+        String quote = quote();
+        List<String> lines = jdbc.queryForList("SELECT id::text FROM quote_lines WHERE quote_id = ?::uuid", String.class, quote);
+        calls("quotes_list", Map.of("patientId", patient));
+        calls("quotes_accept", Map.of("id", quote, "lineIds", lines));
+        says("غادي نقبل الدوفي ديال Salma Bennani، نأكد؟");
+        JsonNode reply = the(speak("قبل الدوفي ديال سلمى"), "reply");
+        assertThat(jdbc.queryForObject("SELECT status FROM quotes WHERE id = ?::uuid", String.class, quote)).isEqualTo("DRAFT");
+        assertThat(reply.at("/proposal/steps/0/names/" + quote).asText()).contains("Salma Bennani");
+
+        says("تقبل الدوفي.");
+        assertThat(the(confirm(reply), "reply").at("/results/0/ok").asBoolean()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM quotes WHERE id = ?::uuid", String.class, quote)).isEqualTo("ACCEPTED");
+
+        // Then invoiced, as a draft, and issued only after another yes.
+        calls("quotes_invoice", Map.of("id", quote, "quoteLineIds", lines, "invoice", Map.of("patientId", patient, "currency", "MAD", "regionCode", "MA",
+                "lines", List.of(Map.of("actCode", "D1", "label", "Détartrage", "quantity", 1, "unitPrice", 400, "discountPct", 0)))));
+        calls("invoices_issue", Map.of("id", "$1.id"));
+        says("Je crée la facture et je l'émets ?");
+        reply = the(speak("fais la facture et émets-la"), "reply");
+        assertThat(reply.has("proposal")).as(model.seen.get(model.seen.size() - 1).toString()).isTrue();
+        assertThat(count("invoices")).isZero();
+        says("Facture émise.");
+        JsonNode done = the(confirm(reply), "reply");
+        assertThat(done.at("/results/1/ok").asBoolean()).as(done.toString()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM invoices WHERE practice_id = ?", String.class, practice)).isEqualTo("SENT");
+    }
+
+    @Test
+    void aNameHeardInDarijaFindsThePatientInThisClinicOnly() throws Exception {
+        UUID other = PostgresTestSupport.newPractice(jdbc);
+        jdbc.update("INSERT INTO patients (id, practice_id, first_name, last_name) VALUES (?, ?, 'Selma', 'Benani')", UUID.randomUUID(), other);
+        jdbc.update("INSERT INTO patients (id, practice_id, first_name, last_name) VALUES (?, ?, 'Karim', 'Tazi')", UUID.randomUUID(), practice);
+        calls("patients_sounding_like", Map.of("name", "سلمى بناني"));
+        says("Salma Bennani.");
+        speak("حل ليا الدوسي ديال سلمى بناني");
+        assertThat(told(1)).contains(patient.toString()).doesNotContain("Benani").doesNotContain("Tazi");
+    }
+
+    @Test
+    void someoneWithoutAnAppointmentIsPutInTheWaitingRoomThenSeated() throws Exception {
+        UUID chair = UUID.randomUUID();
+        jdbc.update("INSERT INTO chairs (id, practice_id, name) VALUES (?, ?, 'Fauteuil 1')", chair, practice);
+        calls("front_desk_walk_in", Map.of("patientId", patient));
+        calls("front_desk_seat", Map.of("appointmentId", "$1.id", "chairId", chair));
+        says("Je l'installe.");
+        says("Salma Bennani est au fauteuil 1.");
+        JsonNode reply = the(speak("Salma est arrivée, installe-la au fauteuil 1"), "reply");
+        assertThat(reply.at("/results/1/ok").asBoolean()).as(reply.toString()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT chair_id FROM appointments WHERE patient_id = ?", UUID.class, patient)).isEqualTo(chair);
+    }
+
+    /** The browser carries these out; what it is asked to do has to be what it understands. */
+    @Test
+    void theScreenToolsCanOpenAFileShowADocumentAndStartAConsultation() {
+        JsonNode[] found = new JsonNode[3];
+        ArrayNode offered = json.createArrayNode();
+        ScreenTools.addTo(offered, json);
+        for (JsonNode t : offered) {
+            switch (t.at("/function/name").asText()) {
+                case "open_page" -> found[0] = t.at("/function/parameters");
+                case "document_show" -> found[1] = t.at("/function/parameters");
+                case "consultation_start" -> found[2] = t.at("/function/parameters");
+                default -> { }
+            }
+        }
+        assertThat(offered).hasSize(ScreenTools.NAMES.size());
+        assertThat(found[0].at("/properties/tab/enum").toString()).contains("imaging", "documents");
+        assertThat(found[1].path("required").toString()).isEqualTo("[\"kind\",\"id\"]");
+        assertThat(found[1].at("/properties/kind/enum").toString()).contains("QUOTE", "PRESCRIPTION", "FILE");
+        assertThat(found[2].path("required").toString()).isEqualTo("[\"patientId\"]");
+    }
+
     // ── Hands-free ──
 
     /** What a spoken request sends. */
@@ -646,11 +730,12 @@ class AssistantFlowTest extends SpringDbTest {
     @Test
     void moneyRecordsAndFreeWordsAlwaysAsk() {
         for (String name : List.of("receipts_record", "patients_create", "patients_update", "appointments_update", "patient_message_send",
-                "patient_consent_set", "recall_reminders_send")) {
+                "patient_consent_set", "recall_reminders_send", "quotes_accept", "quotes_refuse", "invoices_issue", "instalments_pay", "credit_apply",
+                "cheques_deposit", "cheques_cash", "expenses_pay", "registrations_approve", "booking_requests_decline")) {
             assertThat(tools.runsAlone(name, json.createObjectNode(), Autonomy.FULL)).as(name).isFalse();
         }
         assertThat(ToolCatalogue.TOOLS).filteredOn(t -> t.alone == Autonomy.FULL).extracting(t -> t.name)
-                .containsExactlyInAnyOrder("quote_send_whatsapp", "invoice_send_whatsapp", "appointment_remind", "invoice_remind");
+                .containsExactlyInAnyOrder("quote_send_whatsapp", "invoice_send_whatsapp", "appointment_remind", "invoice_remind", "booking_requests_confirm");
     }
 
     @Test

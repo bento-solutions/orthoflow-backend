@@ -14,6 +14,16 @@ package com.orthoflow.voice.infrastructure.stt;
  */
 public interface TranscriptionProvider {
 
+    /**
+     * The language of a request made to the assistant: whichever is spoken. The recogniser detects it,
+     * whatever hint the deployment sets for dictation, and expects a clinic's daily words, not findings.
+     */
+    String ANY_LANGUAGE = "auto";
+
+    static boolean isAnyLanguage(String language) {
+        return language != null && ANY_LANGUAGE.equalsIgnoreCase(language.trim());
+    }
+
     /** Stable identifier, matched against {@code orthoflow.voice.stt.provider}. */
     String name();
 
@@ -28,7 +38,7 @@ public interface TranscriptionProvider {
      * @param filename         original name; the extension is how some providers
      *                         infer the container
      * @param contentType      MIME type reported by the browser's MediaRecorder
-     * @param languageOverride ISO-639-1 hint, or null/blank to auto-detect
+     * @param languageOverride ISO-639-1 hint, null/blank for the configured one, or {@link #ANY_LANGUAGE}
      * @param prompt           optional bias text (names, clinical terms); may be null
      */
     TranscriptionResult transcribe(byte[] audio, String filename, String contentType,

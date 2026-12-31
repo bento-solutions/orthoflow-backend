@@ -33,10 +33,21 @@ final class ClinicalKeyTerms {
             "medical history", "pulpitis", "pulp necrosis", "granuloma", "avulsion", "inlay", "onlay",
             "mesio-occlusal", "occluso-distal", "anticoagulants");
 
+    /**
+     * What people ask the assistant for, whichever language they speak: the words Moroccan staff say in
+     * French in the middle of a Darija sentence, and the ones recognisers do not know. No plain verb
+     * and nothing that is a whole command, for the reason given above.
+     */
+    static final List<String> REQUESTS = List.of(
+            "Calypso", "devis", "facture", "ordonnance", "rendez-vous", "dossier", "consultation", "acompte",
+            "feuille de soins", "mutuelle", "CNSS", "CNOPS", "AMO", "panoramique", "détartrage", "WhatsApp",
+            "الدوسي", "الدوفي", "الفاكتورة", "الرونديفو", "لوردونونس");
+
     private ClinicalKeyTerms() {}
 
     /** English for English dictation; French, the clinic's language, for anything else or no language. */
     static List<String> forLanguage(String language) {
+        if (TranscriptionProvider.isAnyLanguage(language)) return REQUESTS;
         return isEnglish(language) ? ENGLISH : FRENCH;
     }
 
