@@ -56,6 +56,10 @@ public class CalendarEvent {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /** Whose Google Calendar it came from; null for one written here. Its title is that person's own business. */
+    @Column(name = "google_user_id", updatable = false)
+    private UUID googleUserId;
+
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID();

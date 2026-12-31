@@ -459,6 +459,18 @@ orthoflow:
     price-output: ${ASSISTANT_PRICE_OUTPUT:3.96}
     off-peak-factor: ${ASSISTANT_OFF_PEAK_FACTOR:0.5}
 
+  # ── Google Calendar: a person links their own from their account page ──
+  # An OAuth client of type "Web application" (Google Cloud console, Calendar API enabled). Client id, client secret
+  # or token key empty: the feature is off and hidden.
+  google-calendar:
+    client-id: ${GOOGLE_OAUTH_CLIENT_ID:}
+    client-secret: ${GOOGLE_OAUTH_CLIENT_SECRET:}
+    # Must be listed on the OAuth client, character for character.
+    redirect-uri: ${GOOGLE_OAUTH_REDIRECT_URI:${FRONTEND_URL:http://localhost:4200}/account}
+    # 32 characters or more; encrypts the stored tokens. Changing it means everyone links their calendar again.
+    token-key: ${CALENDAR_TOKEN_KEY:}
+    sync-interval-ms: ${CALENDAR_SYNC_INTERVAL_MS:300000}
+
   # ── Help centre (F6): "Ask OrthoFlow" ───────────────────────────────
   help:
     ask:

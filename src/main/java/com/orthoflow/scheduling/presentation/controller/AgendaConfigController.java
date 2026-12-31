@@ -87,7 +87,7 @@ public class AgendaConfigController {
     public List<EventResponse> events(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to) {
-        return service.events(currentUser.requirePracticeId(), from, to);
+        return service.events(currentUser.requirePracticeId(), currentUser.requireUserId(), from, to);
     }
 
     @PostMapping("/events")
@@ -98,12 +98,12 @@ public class AgendaConfigController {
 
     @PutMapping("/events/{id}")
     public EventResponse updateEvent(@PathVariable UUID id, @Valid @RequestBody EventRequest request) {
-        return service.updateEvent(currentUser.requirePracticeId(), id, request);
+        return service.updateEvent(currentUser.requirePracticeId(), currentUser.requireUserId(), id, request);
     }
 
     @DeleteMapping("/events/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteEvent(@PathVariable UUID id) {
-        service.deleteEvent(currentUser.requirePracticeId(), id);
+        service.deleteEvent(currentUser.requirePracticeId(), currentUser.requireUserId(), id);
     }
 }

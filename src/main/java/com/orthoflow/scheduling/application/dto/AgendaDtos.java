@@ -68,10 +68,13 @@ public final class AgendaDtos {
     }
 
     public record EventResponse(UUID id, String title, OffsetDateTime startsAt, OffsetDateTime endsAt, UUID chairId,
-                                UUID practitionerId, String color, String notes) {
-        public static EventResponse from(CalendarEvent e) {
-            return new EventResponse(e.getId(), e.getTitle(), e.getStartsAt(), e.getEndsAt(), e.getChairId(),
-                    e.getPractitionerId(), e.getColor(), e.getNotes());
+                                UUID practitionerId, String color, String notes, boolean fromGoogle, boolean mine) {
+        /** Colleagues see that the time is taken; what for is for the owner of the Google Calendar alone. */
+        public static EventResponse from(CalendarEvent e, UUID viewer) {
+            boolean fromGoogle = e.getGoogleUserId() != null;
+            boolean mine = !fromGoogle || e.getGoogleUserId().equals(viewer);
+            return new EventResponse(e.getId(), mine ? e.getTitle() : "Occupé", e.getStartsAt(), e.getEndsAt(), e.getChairId(),
+                    e.getPractitionerId(), e.getColor(), mine ? e.getNotes() : null, fromGoogle, mine);
         }
     }
 

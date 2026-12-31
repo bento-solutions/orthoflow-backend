@@ -1,6 +1,8 @@
 package com.orthoflow.platform.events;
 
+import com.orthoflow.common.events.ClinicChanged;
 import com.orthoflow.common.events.LiveEventPublisher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,12 @@ public class LiveEvents implements LiveEventPublisher {
     private static final long TIMEOUT_MILLIS = 30 * 60_000L;
 
     private final Map<UUID, Set<SseEmitter>> emittersByPractice = new ConcurrentHashMap<>();
+    /** The same news for the server's own listeners. */
+    private final ApplicationEventPublisher server;
+
+    public LiveEvents(ApplicationEventPublisher server) {
+        this.server = server;
+    }
 
     public SseEmitter subscribe(UUID practiceId) {
         SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
@@ -70,6 +78,7 @@ public class LiveEvents implements LiveEventPublisher {
     }
 
     private void broadcast(UUID practiceId, String type, UUID entityId) {
+        server.publishEvent(new ClinicChanged(practiceId, type, entityId));
         Set<SseEmitter> set = emittersByPractice.get(practiceId);
         if (set == null) {
             return;

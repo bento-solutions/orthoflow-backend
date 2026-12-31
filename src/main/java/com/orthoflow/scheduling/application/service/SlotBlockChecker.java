@@ -34,7 +34,9 @@ public class SlotBlockChecker {
                     .forEach(a -> reasons.add("the practitioner is absent (" + a.getReason().name().toLowerCase() + ")"));
         }
         events.blocking(practiceId, start, end, chairId, practitionerId)
-                .forEach(e -> reasons.add("\"" + e.getTitle() + "\" is scheduled"));
+                .forEach(e -> reasons.add(e.getGoogleUserId() != null
+                        // The title is the practitioner's own business, and this answer can reach a patient.
+                        ? "the practitioner is busy (Google Calendar)" : "\"" + e.getTitle() + "\" is scheduled"));
         if (!reasons.isEmpty()) {
             throw new ConflictException("This slot is blocked: " + String.join("; ", reasons) + ".");
         }

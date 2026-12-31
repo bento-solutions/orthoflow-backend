@@ -4,6 +4,7 @@ import com.orthoflow.common.events.LiveEventPublisher;
 import com.orthoflow.common.exception.ConflictException;
 import com.orthoflow.common.exception.NotFoundException;
 import com.orthoflow.scheduling.application.dto.AgendaDtos.*;
+import com.orthoflow.scheduling.application.port.LinkedCalendar;
 import com.orthoflow.scheduling.domain.model.*;
 import com.orthoflow.scheduling.infrastructure.adapter.persistence.*;
 import com.orthoflow.team.application.service.PractitionerService;
@@ -35,6 +36,7 @@ public class AgendaConfigService {
     private final CalendarEventJpaRepository events;
     private final PractitionerService practitionerService;
     private final LiveEventPublisher liveEvents;
+    private final LinkedCalendar linkedCalendar;
 
     // ── Appointment types ──────────────────────────────────────────────
     @Transactional(readOnly = true)
@@ -185,8 +187,8 @@ public class AgendaConfigService {
 
     // ── Calendar events ────────────────────────────────────────────────
     @Transactional(readOnly = true)
-    public List<EventResponse> events(UUID practiceId, OffsetDateTime from, OffsetDateTime to) {
-        return events.overlapping(practiceId, from, to).stream().map(EventResponse::from).toList();
+    public List<EventResponse> events(UUID practiceId, UUID viewer, OffsetDateTime from, OffsetDateTime to) {
+        return events.overlapping(practiceId, from, to).stream().map(e -> EventResponse.from(e, viewer)).toList();
     }
 
     @Transactional
@@ -197,12 +199,13 @@ public class AgendaConfigService {
                 .startsAt(r.startsAt()).endsAt(r.endsAt()).chairId(r.chairId()).practitionerId(r.practitionerId())
                 .color(r.color() == null ? "#475569" : r.color()).notes(r.notes()).createdBy(actorId).build());
         liveEvents.publish(practiceId, "agenda-config", e.getId());
-        return EventResponse.from(e);
+        return EventResponse.from(e, actorId);
     }
 
     @Transactional
-    public EventResponse updateEvent(UUID practiceId, UUID id, EventRequest r) {
+    public EventResponse updateEvent(UUID practiceId, UUID actorId, UUID id, EventRequest r) {
         CalendarEvent e = events.findByIdAndPracticeId(id, practiceId).orElseThrow(() -> new NotFoundException("Event not found"));
+        assertMayChange(e, actorId);
         assertOrder(r.startsAt(), r.endsAt());
         validateTargets(practiceId, r);
         e.setTitle(r.title().trim());
@@ -213,13 +216,24 @@ public class AgendaConfigService {
         if (r.color() != null) e.setColor(r.color());
         e.setNotes(r.notes());
         liveEvents.publish(practiceId, "agenda-config", id);
-        return EventResponse.from(events.save(e));
+        return EventResponse.from(events.save(e), actorId);
     }
 
     @Transactional
-    public void deleteEvent(UUID practiceId, UUID id) {
-        events.findByIdAndPracticeId(id, practiceId).ifPresent(events::delete);
+    public void deleteEvent(UUID practiceId, UUID actorId, UUID id) {
+        events.findByIdAndPracticeId(id, practiceId).ifPresent(e -> {
+            assertMayChange(e, actorId);
+            if (e.getGoogleUserId() != null) linkedCalendar.deletedByOwner(id);
+            events.delete(e);
+        });
         liveEvents.publish(practiceId, "agenda-config", id);
+    }
+
+    /** A change to an event that came from Google goes back to that person's calendar: it is theirs to make. */
+    private static void assertMayChange(CalendarEvent e, UUID actorId) {
+        if (e.getGoogleUserId() != null && !e.getGoogleUserId().equals(actorId)) {
+            throw new ConflictException("This event comes from the practitioner's Google Calendar; only they can change it");
+        }
     }
 
     private void validateTargets(UUID practiceId, EventRequest r) {

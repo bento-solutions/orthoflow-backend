@@ -197,6 +197,12 @@ services:
       ASSISTANT_PRICE_INPUT_HIT: ${ASSISTANT_PRICE_INPUT_HIT:-0.044}
       ASSISTANT_PRICE_OUTPUT: ${ASSISTANT_PRICE_OUTPUT:-3.96}
       ASSISTANT_OFF_PEAK_FACTOR: ${ASSISTANT_OFF_PEAK_FACTOR:-0.5}
+      # Google Calendar (Account > Google Calendar). Client id, secret or token key (32+ characters)
+      # empty: off. The redirect address defaults to FRONTEND_URL/account and must be listed on the OAuth client.
+      # Changing CALENDAR_TOKEN_KEY means everyone links their calendar again.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      CALENDAR_TOKEN_KEY: ${CALENDAR_TOKEN_KEY:-}
       # "Ask OrthoFlow" (help assistant). Off unless HELP_ASK_ENABLED=true; see .env.example.
       HELP_ASK_ENABLED: ${HELP_ASK_ENABLED:-false}
       HELP_ANTHROPIC_API_KEY: ${HELP_ANTHROPIC_API_KEY:-}
