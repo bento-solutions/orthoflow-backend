@@ -99,6 +99,9 @@ public class PatientDataPurger implements PatientErasureListener {
 
     /** Requests, forms, messages and contacts from this person that no foreign key ties to the patient. */
     private void copiesWithNoLink(UUID patientId) {
+        // What was answered to the staff on WhatsApp about this person's booking names them, and is addressed to the clinic.
+        jdbc.update("DELETE FROM message_outbox WHERE related_type = 'WHATSAPP_BOOKING' AND related_id IN "
+                + "(SELECT id FROM whatsapp_booking_requests WHERE patient_id = ?)", patientId);
         var params = copies.parametersFor(patientId);
         for (UnlinkedCopies.Source source : UnlinkedCopies.SOURCES) {
             copies.named().update("DELETE FROM " + source.table() + " WHERE " + source.condition(), params);

@@ -67,6 +67,7 @@ public class PatientDataRegistry {
             Map.entry("pending_patients", Rule.DELETE),
             Map.entry("registration_link_retries", Rule.DELETE),
             Map.entry("whatsapp_appointment_flows", Rule.DELETE),
+            Map.entry("whatsapp_booking_requests", Rule.DELETE),
             // Trails that outlive the person, with the person taken out of them.
             Map.entry("voice_command_audit", Rule.SCRUB),
             Map.entry("sterilization_events", Rule.SCRUB),

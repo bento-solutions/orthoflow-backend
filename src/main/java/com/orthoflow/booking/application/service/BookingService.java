@@ -438,7 +438,8 @@ public class BookingService {
         throw new ConflictException("No practitioner is free at that time");
     }
 
-    private List<Hold> holds(UUID practiceId, LocalDate day, ZoneId zone) {
+    /** Times asked for online and not answered yet: they are kept free for the person who asked. */
+    public List<Hold> holds(UUID practiceId, LocalDate day, ZoneId zone) {
         return holdsExcluding(practiceId, day, zone, null);
     }
 

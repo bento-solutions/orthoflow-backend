@@ -269,6 +269,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/recalls/**").hasAuthority(Permission.AGENDA_VIEW.name())
             .requestMatchers(HttpMethod.GET, "/settings/messaging").hasAuthority(Permission.MESSAGING_VIEW.name())
             .requestMatchers(HttpMethod.PUT, "/settings/messaging").hasAuthority(Permission.SETTINGS_MANAGE.name())
+            .requestMatchers(HttpMethod.GET, "/settings/whatsapp-booking").hasAuthority(Permission.MESSAGING_VIEW.name())
+            .requestMatchers(HttpMethod.PUT, "/settings/whatsapp-booking").hasAuthority(Permission.SETTINGS_MANAGE.name())
 
             // ── Tasks and internal messages ─────────────────────────────────
             .requestMatchers(HttpMethod.GET, "/tasks").hasAuthority(Permission.TASKS_ADMIN.name())

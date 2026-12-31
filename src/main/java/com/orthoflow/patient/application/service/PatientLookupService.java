@@ -26,6 +26,14 @@ public class PatientLookupService implements PatientLookup {
     private final PatientRepository patientRepository;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.orthoflow.patient.infrastructure.adapter.persistence.InsurerJpaRepository insurers;
+    private final PatientDirectoryService directory;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Namesake> findByName(UUID practiceId, String name) {
+        return directory.namesakes(practiceId, name).stream().map(p -> new Namesake(p.id(), (p.firstName() + " " + p.lastName()).trim(),
+                p.patientCode(), p.dateOfBirth() == null ? null : p.dateOfBirth().getYear())).toList();
+    }
 
     @Override
     @Transactional(readOnly = true)

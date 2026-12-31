@@ -48,6 +48,21 @@ public class PatientDirectoryService {
         return close.stream().filter(s -> s.score() >= close.get(0).score() - CLOSE_BEHIND).limit(8).map(Scored::patient).toList();
     }
 
+    /** As {@link #soundingLike}, for a name that was typed: when it is some patients' exact name, the others it resembles are not meant. */
+    @Transactional(readOnly = true)
+    public List<SoundsLike> namesakes(UUID practiceId, String name) {
+        List<SoundsLike> close = soundingLike(practiceId, name);
+        String typed = words(name);
+        List<SoundsLike> exact = close.stream().filter(p -> typed.equals(words(p.firstName() + " " + p.lastName()))
+                || typed.equals(words(p.lastName() + " " + p.firstName()))).toList();
+        return exact.isEmpty() ? close : exact;
+    }
+
+    private static String words(String name) {
+        return java.text.Normalizer.normalize(name.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^\\p{L}]+", " ").trim();
+    }
+
     @Transactional(readOnly = true)
     public Page<Row> list(PatientDirectoryQuery.Filter filter, String sort, boolean descending, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 200);

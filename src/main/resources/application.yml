@@ -437,6 +437,12 @@ orthoflow:
       # Text the landing page's click-to-chat link pre-fills; a message carrying it
       # makes the sender a landing-page contact. Blank: off.
       landing-page-marker: ${WHATSAPP_LANDING_MARKER:}
+      # Appointments the staff write to the clinic's own number, booked after a "oui". The bridge
+      # must pass that chat on (MIRROR_SELF_CHAT_SESSION_IDS) and an administrator turn it on
+      # (Communication > Settings). Refused on a shared number unless on-shared-number says so.
+      booking:
+        on-shared-number: ${WHATSAPP_BOOKING_ON_SHARED_NUMBER:false}
+        daily-limit: ${WHATSAPP_BOOKING_DAILY_LIMIT:60}
 
   # ── Assistant: the chat that works with the app as the signed-in person ──
   # Off for every clinic until an administrator turns it on (Settings > Assistant),

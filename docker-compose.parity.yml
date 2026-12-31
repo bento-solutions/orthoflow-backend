@@ -209,6 +209,8 @@ services:
       WHATSAPP_LANDING_MARKER: ${WHATSAPP_LANDING_MARKER:-}
       WHATSAPP_PRACTICE_ID: ${WHATSAPP_PRACTICE_ID:-00000000-0000-0000-0000-000000000001}
       WHATSAPP_EMERGENCY_MARKER: ${WHATSAPP_EMERGENCY_MARKER:-URGENT}
+      WHATSAPP_BOOKING_ON_SHARED_NUMBER: ${WHATSAPP_BOOKING_ON_SHARED_NUMBER:-false}
+      WHATSAPP_BOOKING_DAILY_LIMIT: ${WHATSAPP_BOOKING_DAILY_LIMIT:-60}
       # Online booking from the clinic's landing pages (dental.crmbento.com, lportho.crmbento.com):
       # the account whose clinic and practitioner receive the visits. dental.crmbento.com calls the
       # API from the browser, so it must also be in CORS_ALLOWED_ORIGINS.

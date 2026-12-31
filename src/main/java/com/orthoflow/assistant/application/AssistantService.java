@@ -125,6 +125,23 @@ public class AssistantService {
         return store.spentThisMonth(caller.practiceId()).compareTo(settings.monthlyBudgetUsd()) >= 0 ? Code.BUDGET_REACHED : null;
     }
 
+    /**
+     * One call to the model on the clinic's behalf, with nobody signed in: no conversation, no access to
+     * the app's data, no change. It counts against the clinic's budget like any request. The feature that
+     * calls it has its own switch, so the assistant's does not matter here.
+     */
+    public JsonNode completeForClinic(UUID practiceId, String kind, ArrayNode messages, ArrayNode definitions) {
+        if (!model.configured()) {
+            throw new AssistantException(Code.NOT_SET_UP, "The assistant is not set up on this server");
+        }
+        if (store.spentThisMonth(practiceId).compareTo(store.settings(practiceId).monthlyBudgetUsd()) >= 0) {
+            throw new AssistantException(Code.BUDGET_REACHED, "This month's budget for the assistant is used up");
+        }
+        JsonNode completion = model.complete(messages, definitions);
+        recordUsage(new Caller(practiceId, null, null, null), kind, completion);
+        return completion;
+    }
+
     public void requireAccess(Caller caller) {
         Code refusal = refusal(caller);
         if (refusal != null) {

@@ -8,6 +8,7 @@ import com.orthoflow.common.events.LiveEventPublisher;
 import com.orthoflow.messaging.application.dto.MessagingDtos.InboxRow;
 import com.orthoflow.messaging.application.dto.MessagingDtos.WhatsAppStatus;
 import com.orthoflow.messaging.application.port.InboundMessageListener;
+import com.orthoflow.messaging.application.port.OwnMessageListener;
 import com.orthoflow.messaging.application.port.WhatsAppProvider;
 import com.orthoflow.messaging.domain.model.MessageEvent;
 import com.orthoflow.messaging.domain.model.MessagePurpose;
@@ -70,6 +71,7 @@ public class WhatsAppWebhookService {
     private final BookingProperties bookingProperties;
     private final StaffNotifier staffNotifier;
     private final TransactionTemplate tx;
+    private final ObjectProvider<OwnMessageListener> ownMessageListeners;
     private final AtomicReference<Reported> lastSessionReport = new AtomicReference<>();
 
     /** Constant-time check of the bridge's signature, rejecting a stale timestamp (replay). */
@@ -127,6 +129,7 @@ public class WhatsAppWebhookService {
         switch (type) {
             case "message.status" -> applyReceipt(data);
             case "message.upsert" -> applyInbound(data);
+            case "self.message" -> applyOwn(data);
             case "session.status" -> lastSessionReport.set(new Reported(data.path("state").asText("unknown"), OffsetDateTime.now()));
             default -> log.debug("Ignoring bridge event of type {}", type);
         }
@@ -163,6 +166,19 @@ public class WhatsAppWebhookService {
         }
         events.save(MessageEvent.builder().practiceId(message.getPracticeId()).outboxId(message.getId())
                 .direction("OUT").eventType(target.name()).externalId(wamid + ":" + target.name()).build());
+    }
+
+    /** The clinic writing to its own number. Never a patient's message, so it goes nowhere near the inbox or the reply parsers. */
+    private void applyOwn(JsonNode data) {
+        String wamid = data.path("wamid").asText("");
+        String phone = data.path("phoneE164").asText("").replaceAll("[^0-9]", "");
+        String sentAt = data.path("occurredAt").asText("");
+        if (wamid.isEmpty() || phone.isEmpty() || sentAt.isEmpty()) {
+            return;
+        }
+        var message = new OwnMessageListener.OwnMessage(wamid, data.path("body").asText(""), data.path("quotedWamid").asText(null),
+                phone, OffsetDateTime.parse(sentAt));
+        ownMessageListeners.orderedStream().forEach(l -> l.onOwnMessage(properties.getWhatsapp().getPracticeId(), message));
     }
 
     private void applyInbound(JsonNode data) {

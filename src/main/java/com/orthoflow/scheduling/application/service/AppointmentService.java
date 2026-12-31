@@ -58,6 +58,16 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse createAppointment(AppointmentRequest request, UUID practiceId) {
+        return create(request, practiceId, null);
+    }
+
+    /** Booked with nobody signed in: the history shows {@code bookedBy} (where it came from) in place of a person. */
+    @Transactional
+    public AppointmentResponse createAppointment(AppointmentRequest request, UUID practiceId, String bookedBy) {
+        return create(request, practiceId, bookedBy);
+    }
+
+    private AppointmentResponse create(AppointmentRequest request, UUID practiceId, String bookedBy) {
         if (!patientLookup.exists(request.getPatientId())) {
             throw new NotFoundException("Patient not found");
         }
@@ -99,7 +109,11 @@ public class AppointmentService {
         // DataIntegrityViolationException surfaces, translated to a 409 by
         // GlobalExceptionHandler.
         Appointment saved = appointments.saveAndFlush(appointment);
-        activityLog.record(practiceId, ENTITY, saved.getId(), "CREATED", snapshot(saved));
+        if (bookedBy == null) {
+            activityLog.record(practiceId, ENTITY, saved.getId(), "CREATED", snapshot(saved));
+        } else {
+            activityLog.record(practiceId, null, bookedBy, ENTITY, saved.getId(), "CREATED", snapshot(saved));
+        }
         liveEvents.publish(practiceId, "appointment", saved.getId());
         return mapOne(saved);
     }

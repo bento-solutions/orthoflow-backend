@@ -44,6 +44,18 @@ public interface PatientLookup {
      */
     Optional<UUID> findIdByPhoneDigits(UUID practiceId, String digits);
 
+    /** A patient whose name fits what somebody wrote or said. */
+    record Namesake(UUID id, String fullName, String patientCode, Integer birthYear) {
+    }
+
+    /**
+     * The patients {@code name} may mean, in any spelling or alphabet, closest first. One written exactly
+     * so comes alone, or with those who share the name. More than one: ask, never pick.
+     */
+    default List<Namesake> findByName(UUID practiceId, String name) {
+        return List.of();
+    }
+
     /** The practitioner a patient is assigned to by default, when they have one. */
     Optional<UUID> findPrimaryPractitionerId(UUID patientId);
 

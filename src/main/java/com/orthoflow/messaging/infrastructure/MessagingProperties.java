@@ -63,6 +63,20 @@ public class MessagingProperties {
          */
         private String landingPageMarker = "";
         private int timeoutMs = 15000;
+        private Booking booking = new Booking();
+    }
+
+    /** Appointments the staff write to the clinic's own number. An administrator also has to turn it on in the app. */
+    @Getter
+    @Setter
+    public static class Booking {
+        /**
+         * Allows it on a number shared with the bento CRM (inbound-from LANDING_PAGE), where whoever holds
+         * that phone could book in this clinic's agenda. For a trial only.
+         */
+        private boolean onSharedNumber = false;
+        /** Requests read a day; what comes after is not read. */
+        private int dailyLimit = 60;
     }
 
     public enum InboundFrom { ANY, LANDING_PAGE }
