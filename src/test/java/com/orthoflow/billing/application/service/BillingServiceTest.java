@@ -56,7 +56,8 @@ class BillingServiceTest {
                 org.mockito.Mockito.mock(com.orthoflow.billing.infrastructure.adapter.persistence.ReceiptJpaRepository.class),
                 org.mockito.Mockito.mock(com.orthoflow.team.application.service.PractitionerService.class),
                 org.mockito.Mockito.mock(com.orthoflow.patient.application.port.PatientLookup.class),
-                id -> { }, com.orthoflow.testsupport.Tenants.fixed(java.util.UUID.randomUUID()), paymentPlans);
+                id -> { }, com.orthoflow.testsupport.Tenants.fixed(java.util.UUID.randomUUID()), paymentPlans,
+                org.mockito.Mockito.mock(com.orthoflow.billing.infrastructure.adapter.query.InvoiceRegisterQuery.class));
     }
 
     private void stubInvoiceCreation() {

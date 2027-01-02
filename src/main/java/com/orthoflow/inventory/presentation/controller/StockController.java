@@ -30,6 +30,7 @@ public class StockController {
 
     private final StockService stockService;
     private final CurrentUserProvider currentUserProvider;
+    private final com.orthoflow.inventory.infrastructure.adapter.query.StockMovementPatientQuery movementPatients;
 
     // ---------------- Stock Items Endpoints ----------------
 
@@ -150,13 +151,17 @@ public class StockController {
             @org.springframework.data.web.PageableDefault(size = 200) org.springframework.data.domain.Pageable pageable) {
 
         StockMovementFilter filter = new StockMovementFilter(search, movementType, sortBy, sortDir);
-        return ResponseEntity.ok(stockService.getMovements(filter, pageable).map(StockMovementResponse::from));
+        org.springframework.data.domain.Page<StockMovement> page = stockService.getMovements(filter, pageable);
+        var patients = patientsOf(page.getContent());
+        return ResponseEntity.ok(page.map(m -> StockMovementResponse.from(m, patients.get(m.getSourceId()))));
     }
 
     @GetMapping("/items/{id}/movements")
     public ResponseEntity<List<StockMovementResponse>> getMovementsByItem(@PathVariable UUID id) {
-        return ResponseEntity.ok(stockService.getMovementsByStockItem(id).stream()
-                .map(StockMovementResponse::from).collect(Collectors.toList()));
+        List<StockMovement> movements = stockService.getMovementsByStockItem(id);
+        var patients = patientsOf(movements);
+        return ResponseEntity.ok(movements.stream()
+                .map(m -> StockMovementResponse.from(m, patients.get(m.getSourceId()))).collect(Collectors.toList()));
     }
 
     @PostMapping("/items/{id}/adjustment")
@@ -176,5 +181,15 @@ public class StockController {
                 currentUserProvider.requireUserId()
         );
         return ResponseEntity.ok(StockMovementResponse.from(movement));
+    }
+
+    /** Who each treatment movement was for, for a person allowed to see patients; nobody otherwise. */
+    private java.util.Map<UUID, StockMovementResponse.SourcePatient> patientsOf(List<StockMovement> movements) {
+        if (!currentUserProvider.hasAuthority("PATIENT_READ")) {
+            return new java.util.HashMap<>();
+        }
+        return movementPatients.byTreatment(currentUserProvider.requirePracticeId(), movements.stream()
+                .filter(m -> m.getSourceType() == SourceType.PATIENT_TREATMENT && m.getSourceId() != null)
+                .map(StockMovement::getSourceId).distinct().toList());
     }
 }

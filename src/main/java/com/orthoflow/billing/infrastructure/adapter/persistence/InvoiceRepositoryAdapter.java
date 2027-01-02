@@ -48,6 +48,11 @@ public class InvoiceRepositoryAdapter implements InvoiceRepository {
     }
 
     @Override
+    public List<Invoice> findAllById(List<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jpaRepository.findAllById(ids);
+    }
+
+    @Override
     public List<Invoice> findByPatientId(UUID patientId) {
         return jpaRepository.findByPatientId(patientId);
     }

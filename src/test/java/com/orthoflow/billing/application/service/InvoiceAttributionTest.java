@@ -53,7 +53,8 @@ class InvoiceAttributionTest {
         when(invoices.save(any(Invoice.class))).thenAnswer(inv -> inv.getArgument(0));
         billing = new BillingService(invoices, mock(PaymentRepository.class), numbers, mock(InvoiceAuditLogJpaRepository.class),
                 new com.fasterxml.jackson.databind.ObjectMapper(), mock(ReceiptJpaRepository.class), practitioners, patients, guard, com.orthoflow.testsupport.Tenants.fixed(practice),
-                mock(com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository.class));
+                mock(com.orthoflow.billing.infrastructure.adapter.persistence.PaymentPlanJpaRepository.class),
+                org.mockito.Mockito.mock(com.orthoflow.billing.infrastructure.adapter.query.InvoiceRegisterQuery.class));
         when(patients.findPrimaryPractitionerId(any())).thenReturn(Optional.empty());
         when(practitioners.findIdByUser(any())).thenReturn(Optional.empty());
     }

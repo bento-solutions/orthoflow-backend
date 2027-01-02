@@ -144,6 +144,51 @@ public class FrontDeskService {
     }
 
     /** Drag-to-prioritise: the order of the ids is the order patients are called. */
+    /**
+     * Takes back the last step of a visit, for a click made by mistake: finished goes back to the chair
+     * (or to the waiting room when the patient never sat), in the chair goes back to the waiting room,
+     * arrived goes back to booked. The times of the step taken back are erased and the others kept, so
+     * the waiting-time figures read as if the mistake had not been made.
+     */
+    @Transactional
+    public AppointmentResponse undo(UUID practiceId, UUID id) {
+        Appointment a = require(practiceId, id);
+        return switch (a.getStatus()) {
+            case COMPLETED -> {
+                boolean sat = a.getChairId() != null && a.getSeatedAt() != null && a.getFinishedAt() != null
+                        && a.getSeatedAt().isBefore(a.getFinishedAt());
+                if (sat && appointments.inChair(practiceId).stream().anyMatch(o -> a.getChairId().equals(o.getChairId()))) {
+                    throw new ConflictException("That chair is occupied");
+                }
+                a.setFinishedAt(null);
+                if (sat) {
+                    yield undone(a, AppointmentStatus.IN_CHAIR);
+                }
+                a.setSeatedAt(null);
+                a.setWaitingRoomId(resolveRoom(practiceId, null));
+                yield undone(a, AppointmentStatus.ARRIVED);
+            }
+            case IN_CHAIR -> {
+                a.setSeatedAt(null);
+                a.setWaitingRoomId(resolveRoom(practiceId, null));
+                yield undone(a, AppointmentStatus.ARRIVED);
+            }
+            case ARRIVED -> {
+                a.setArrivedAt(null);
+                a.setWaitingRoomId(null);
+                yield undone(a, a.getConfirmedAt() == null ? AppointmentStatus.SCHEDULED : AppointmentStatus.CONFIRMED);
+            }
+            default -> throw new ConflictException("There is no step to undo on this visit");
+        };
+    }
+
+    /** Like {@link #transition}, without stamping the time of a step that is only being put back. */
+    private AppointmentResponse undone(Appointment a, AppointmentStatus back) {
+        AppointmentStatus before = a.getStatus();
+        a.setStatus(back);
+        return settle(a, before, back, "STEP_UNDONE");
+    }
+
     @Transactional
     public void reorder(UUID practiceId, List<UUID> orderedIds) {
         for (int i = 0; i < orderedIds.size(); i++) {
@@ -219,6 +264,10 @@ public class FrontDeskService {
     private AppointmentResponse transition(Appointment a, AppointmentStatus next, String action) {
         AppointmentStatus before = a.getStatus();
         appointmentService.stampStatus(a, next);
+        return settle(a, before, next, action);
+    }
+
+    private AppointmentResponse settle(Appointment a, AppointmentStatus before, AppointmentStatus next, String action) {
         Appointment saved = appointments.saveAndFlush(a);
         // A waiting-room seat is only ever held by someone who is waiting. The moment the
         // visit moves on — into a chair, finished, cancelled — the seat goes back to the

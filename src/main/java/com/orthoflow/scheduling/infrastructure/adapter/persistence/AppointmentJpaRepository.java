@@ -24,8 +24,12 @@ public interface AppointmentJpaRepository extends JpaRepository<Appointment, UUI
      * patient is a plain UUID column, not a relation, so there's no N+1 to
      * avoid — the batched PatientLookup#findSummaries call in
      * AppointmentService does the equivalent in one query per response set.
+     *
+     * <p>In time order: the calendar lists them as they come, and without an order the database was
+     * free to answer a day as 11:00, 09:00, 09:50 (UX audit C2). The id settles two visits at once.
      */
-    List<Appointment> findByDateTimeBetween(OffsetDateTime start, OffsetDateTime end);
+    @Query("SELECT a FROM Appointment a WHERE a.dateTime BETWEEN :start AND :end ORDER BY a.dateTime, a.id")
+    List<Appointment> findByDateTimeBetween(@Param("start") OffsetDateTime start, @Param("end") OffsetDateTime end);
 
     @Query("SELECT a FROM Appointment a ORDER BY a.dateTime")
     List<Appointment> findAllOrderedByDateTime();

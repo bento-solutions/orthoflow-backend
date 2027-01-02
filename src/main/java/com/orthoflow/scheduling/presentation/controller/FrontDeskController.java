@@ -46,6 +46,12 @@ public class FrontDeskController {
         return service.finish(currentUser.requirePracticeId(), appointmentId);
     }
 
+    /** Takes back the last step of a visit, for a click made by mistake. */
+    @PostMapping("/{appointmentId}/undo")
+    public AppointmentResponse undo(@PathVariable UUID appointmentId) {
+        return service.undo(currentUser.requirePracticeId(), appointmentId);
+    }
+
     @PostMapping("/{appointmentId}/back-to-waiting")
     public AppointmentResponse backToWaiting(@PathVariable UUID appointmentId) {
         return service.backToWaiting(currentUser.requirePracticeId(), appointmentId);

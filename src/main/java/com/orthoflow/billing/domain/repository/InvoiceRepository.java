@@ -20,6 +20,7 @@ public interface InvoiceRepository {
     /** A patient's unpaid invoices, oldest first, row-locked, for allocating money across them. */
     List<Invoice> findOpenByPatientForUpdate(UUID patientId);
     List<Invoice> findAll();
+    List<Invoice> findAllById(List<UUID> ids);
     Page<Invoice> findAll(Pageable pageable);
     List<Invoice> findByPatientId(UUID patientId);
     Page<Invoice> findByPatientId(UUID patientId, Pageable pageable);

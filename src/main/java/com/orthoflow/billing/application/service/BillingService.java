@@ -49,6 +49,7 @@ public class BillingService {
     private final CurrentPractice currentPractice;
     /** The repository, not PaymentPlanService: that one depends on receipts, which depend on this service. */
     private final PaymentPlanJpaRepository paymentPlans;
+    private final com.orthoflow.billing.infrastructure.adapter.query.InvoiceRegisterQuery register;
 
     /**
      * Writes to billing_audit_log, which existed since the first migration
@@ -398,9 +399,31 @@ public class BillingService {
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<InvoiceResponse> getInvoices(
             UUID patientId, org.springframework.data.domain.Pageable pageable) {
-        org.springframework.data.domain.Page<Invoice> invoices = patientId != null
+        // Many invoices share a day: without a tie-break two pages could repeat one and skip another.
+        pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Order.desc("createdAt"), org.springframework.data.domain.Sort.Order.asc("id"))));
+        return withNames(patientId != null
                 ? invoiceRepository.findByPatientId(patientId, pageable)
-                : invoiceRepository.findAll(pageable);
+                : invoiceRepository.findAll(pageable));
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<InvoiceResponse> searchInvoices(
+            String search, com.orthoflow.billing.domain.model.InvoiceMoneyState state, org.springframework.data.domain.Pageable pageable) {
+        org.springframework.data.domain.Page<UUID> ids = register.search(currentPractice.require(), search, state, LocalDate.now(), pageable);
+        Map<UUID, Invoice> found = invoiceRepository.findAllById(ids.getContent()).stream()
+                .collect(Collectors.toMap(Invoice::getId, i -> i));
+        return withNames(new org.springframework.data.domain.PageImpl<>(
+                ids.getContent().stream().map(found::get).filter(java.util.Objects::nonNull).toList(), pageable, ids.getTotalElements()));
+    }
+
+    @Transactional(readOnly = true)
+    public com.orthoflow.billing.application.dto.InvoiceRegisterTotals getRegisterTotals() {
+        return register.totals(currentPractice.require(), LocalDate.now());
+    }
+
+    private org.springframework.data.domain.Page<InvoiceResponse> withNames(org.springframework.data.domain.Page<Invoice> invoices) {
         Map<UUID, String> names = patientLookup.displayNames(currentPractice.require(),
                 invoices.getContent().stream().map(Invoice::getPatientId).toList());
         java.util.Set<UUID> withPlans = invoices.isEmpty() ? java.util.Set.of()

@@ -155,4 +155,58 @@ class FrontDeskServiceTest {
         assertThat(board.waiting().get(0).patientName()).isEqualTo("Sara Benziane");
         assertThat(board.waiting().get(0).waitMinutes()).isBetween(9L, 11L);
     }
+
+    @Test
+    void undoPutsAFinishedVisitBackInItsChairWithItsTimes() {
+        Appointment a = appointment(AppointmentStatus.IN_CHAIR);
+        a.setChairId(chairA);
+        OffsetDateTime arrived = OffsetDateTime.now().minusMinutes(50);
+        OffsetDateTime seated = OffsetDateTime.now().minusMinutes(30);
+        a.setArrivedAt(arrived);
+        a.setSeatedAt(seated);
+        when(appointments.inChair(practice)).thenReturn(List.of());
+
+        service.finish(practice, a.getId());
+        assertThat(a.getFinishedAt()).isNotNull();
+        service.undo(practice, a.getId());
+
+        assertThat(a.getStatus()).isEqualTo(AppointmentStatus.IN_CHAIR);
+        assertThat(a.getFinishedAt()).isNull();
+        assertThat(a.getSeatedAt()).isEqualTo(seated);
+        assertThat(a.getArrivedAt()).isEqualTo(arrived);
+    }
+
+    @Test
+    void undoDoesNotPutAPatientInAChairSomeoneElseTook() {
+        Appointment a = appointment(AppointmentStatus.COMPLETED);
+        a.setChairId(chairA);
+        a.setSeatedAt(OffsetDateTime.now().minusMinutes(30));
+        a.setFinishedAt(OffsetDateTime.now());
+        Appointment other = appointment(AppointmentStatus.IN_CHAIR);
+        other.setChairId(chairA);
+        when(appointments.inChair(practice)).thenReturn(List.of(other));
+
+        assertThatThrownBy(() -> service.undo(practice, a.getId())).isInstanceOf(ConflictException.class);
+        assertThat(a.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+    }
+
+    @Test
+    void undoTakesBackAnArrivalAndASeating() {
+        Appointment confirmed = appointment(AppointmentStatus.CONFIRMED);
+        confirmed.setConfirmedAt(OffsetDateTime.now().minusDays(1));
+        when(appointments.waiting(practice)).thenReturn(List.of());
+        service.checkIn(practice, confirmed.getId(), null);
+        service.undo(practice, confirmed.getId());
+        assertThat(confirmed.getStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+        assertThat(confirmed.getArrivedAt()).isNull();
+
+        Appointment seated = appointment(AppointmentStatus.IN_CHAIR);
+        seated.setSeatedAt(OffsetDateTime.now());
+        service.undo(practice, seated.getId());
+        assertThat(seated.getStatus()).isEqualTo(AppointmentStatus.ARRIVED);
+        assertThat(seated.getSeatedAt()).isNull();
+
+        Appointment booked = appointment(AppointmentStatus.SCHEDULED);
+        assertThatThrownBy(() -> service.undo(practice, booked.getId())).isInstanceOf(ConflictException.class);
+    }
 }

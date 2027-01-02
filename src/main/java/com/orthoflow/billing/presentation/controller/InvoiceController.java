@@ -33,11 +33,26 @@ public class InvoiceController {
         return billingService.createInvoice(request, currentUserProvider.requireUserId());
     }
 
+    /**
+     * One page of invoices, newest first. {@code q} searches the number and the patient's name, and
+     * {@code state} keeps one money state; both look at every invoice, not at the page.
+     */
     @GetMapping
     public Page<InvoiceResponse> getInvoices(
             @RequestParam(required = false) UUID patientId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) com.orthoflow.billing.domain.model.InvoiceMoneyState state,
             @PageableDefault(size = 200, sort = "issueDate", direction = Sort.Direction.DESC) Pageable pageable) {
+        if (patientId == null && (state != null || (q != null && !q.isBlank()))) {
+            return billingService.searchInvoices(q, state, pageable);
+        }
         return billingService.getInvoices(patientId, pageable);
+    }
+
+    /** What the clinic billed, collected and is still owed, over every invoice it has. */
+    @GetMapping("/totals")
+    public com.orthoflow.billing.application.dto.InvoiceRegisterTotals totals() {
+        return billingService.getRegisterTotals();
     }
 
     @GetMapping("/{id}")
